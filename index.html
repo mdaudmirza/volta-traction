@@ -1,0 +1,1307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="icon-192.png">
+<title>VOLTA Traction</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#050506">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="traction.css">
+<style>
+/* Layout: centre-screen cockpit. The kart stage is the one signature element; cards around it stay quiet.
+   Phone upright: stacked cards, floating tab bar at the bottom. Wide and short (phone sideways, tablet): three columns, tab rail on the left.
+   Glass only on the floating layer (tab bar, top bar, sheet); cards are opaque, which is also cheaper on a mid-range phone. */
+:root {
+  --bg: #0b0c0e; --card: #17191c; --card2: #24272b; --fill: rgba(130,134,142,.2); --sep: rgba(90,94,102,.5);
+  --fg: #ffffff; --fg2: #9b9ea4; --fg3: #5d6066;
+  --accent: #ff8a1f; --on-accent: #000000; --ok: #2fbf4a; --warn: #ffd60a; --crit: #ff453a; --cool: #5ac8fa; --lamp: #fff4d6; --tyre: #0b0b0c;
+  --glass: rgba(23,25,28,.74); --glass-line: rgba(255,255,255,.08); --shadow: rgba(0,0,0,.5);
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --r: 20px; --gap: 12px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #f2f2f4; --card: #ffffff; --card2: #e6e7ea; --fill: rgba(120,124,132,.16); --sep: rgba(60,62,67,.18);
+  --fg: #000000; --fg2: #6b6e74; --fg3: #b0b2b7;
+  --accent: #b25400; --on-accent: #ffffff; --ok: #1c7a32; --warn: #8a6a00; --crit: #d70015; --cool: #0a6fa0; --lamp: #e6a700; --tyre: #3a3a3c;
+  --glass: rgba(249,249,251,.8); --glass-line: rgba(0,0,0,.06); --shadow: rgba(0,0,0,.12); color-scheme: light; } }
+:root[data-theme="light"] {
+  --bg: #f2f2f4; --card: #ffffff; --card2: #e6e7ea; --fill: rgba(120,124,132,.16); --sep: rgba(60,62,67,.18);
+  --fg: #000000; --fg2: #6b6e74; --fg3: #b0b2b7;
+  --accent: #b25400; --on-accent: #ffffff; --ok: #1c7a32; --warn: #8a6a00; --crit: #d70015; --cool: #0a6fa0; --lamp: #e6a700; --tyre: #3a3a3c;
+  --glass: rgba(249,249,251,.8); --glass-line: rgba(0,0,0,.06); --shadow: rgba(0,0,0,.12); color-scheme: light; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.35 var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.glass { background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); border: 1px solid var(--glass-line); }
+
+/* ---------- shell ----------
+   Drive is a full-screen 3D stage with a few instruments floating over it, like a racing game's HUD. The other pages scroll under the same
+   small floating bar: menu (top left), clock and date, connection status. Glass only on that floating layer. */
+.app { min-height: 100dvh; }
+.hudbar { position: fixed; z-index: 20; top: 0; left: 0; display: flex; align-items: flex-start; gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 0 0 max(12px, env(safe-area-inset-left, 0px)); pointer-events: none; }
+.hudbar > * { pointer-events: auto; }
+/* on the scrolling pages the bar gets a backdrop so text never runs under the clock */
+body:not([data-tab="drive"]) .hudbar { right: 0; padding-bottom: 8px; background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border-bottom: .5px solid var(--sep); }
+.menuwrap { position: relative; }
+.menubtn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: var(--fg); cursor: pointer; }
+.menubtn .ico { width: 22px; height: 22px; }
+.menu { position: absolute; top: calc(100% + 8px); left: 0; min-width: 224px; padding: 6px; border-radius: 18px; display: grid; gap: 2px;
+  box-shadow: 0 18px 44px var(--shadow); transform-origin: top left; animation: menuin .18s cubic-bezier(.2,.8,.2,1); }
+@keyframes menuin { from { opacity: 0; transform: scale(.94) translateY(-4px); } }
+.menu button { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: transparent;
+  color: var(--fg); font-size: 16px; font-weight: 500; text-align: left; }
+.menu button .ico { color: var(--fg2); }
+.menu button:hover, .menu button:focus-visible { background: var(--fill); outline: none; }
+.menu button[aria-current="page"] { color: var(--accent); background: var(--fill); }
+.menu button[aria-current="page"] .ico { color: var(--accent); }
+.brand { display: flex; align-items: center; height: 44px; }
+.brand img { height: 34px; width: auto; filter: drop-shadow(0 1px 6px rgba(0,0,0,.4)); }
+.wordmark { font-weight: 700; font-size: 16px; letter-spacing: .12em; }
+.backbtn { display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 16px 0 8px; border-radius: 999px; color: var(--accent); font-size: 16px; font-weight: 600; cursor: pointer; }
+.backbtn .ico { width: 22px; height: 22px; }
+body[data-tab="drive"] .backbtn { display: none; }
+.hudbar .status { align-self: center; }
+/* phones held upright get a cover: the app is laid out for landscape */
+.rotate { display: none; position: fixed; inset: 0; z-index: 60; place-content: center; justify-items: center; gap: 14px; background: #0b0c0e; color: #fff; text-align: center; }
+.rotate svg { width: 64px; height: 64px; fill: none; stroke: #ff8a1f; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.rotate p { margin: 0; font-size: 17px; font-weight: 600; }
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) { .rotate { display: grid; } }
+/* launch screen */
+.boot { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 22px; background: #050506; color: #fff;
+  transition: opacity .55s ease, transform .55s ease; }
+.boot.out { opacity: 0; transform: scale(1.04); pointer-events: none; }
+.boot-pre { margin: 0; font: 600 11px "Chakra Petch", var(--font); letter-spacing: .42em; text-transform: uppercase; color: #8a8d93; animation: bootFade .7s ease both; }
+.boot-stage { position: relative; width: min(74vw, 620px, 120vh); aspect-ratio: 1400 / 520; display: grid; place-items: center; }
+.boot-word { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -46%); font: 400 clamp(90px, min(30vw, 48vh), 300px) / 1 Anton, "Archivo Black", Impact, sans-serif;
+  letter-spacing: .02em; color: #16171a; white-space: nowrap; animation: bootRise 1.1s .9s cubic-bezier(.2,.8,.2,1) both; }
+.boot-kart { position: relative; width: 100%; height: auto; filter: drop-shadow(0 0 18px rgba(255,255,255,.12)); animation: bootDraw 1.2s .35s cubic-bezier(.65,0,.35,1) both; }
+.boot-bar { width: 180px; height: 2px; background: rgba(255,255,255,.08); overflow: hidden; animation: bootFade .5s .6s ease both; }
+.boot-bar i { display: block; width: 0; height: 100%; background: #ff8a1f; box-shadow: 0 0 10px #ff8a1f; transition: width .3s ease; }
+@keyframes bootFade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes bootDraw { from { clip-path: inset(0 100% 0 0); opacity: .2; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+@keyframes bootRise { from { opacity: 0; transform: translate(-50%, -12%); } to { opacity: 1; transform: translate(-50%, -46%); } }
+/* the cool bits, in PARCO colours: speed streaks, a light sweep as the kart draws in, an outlined VOLTA, the sponsor, a launch on exit */
+.boot::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+  background: repeating-linear-gradient(180deg, transparent 0 46px, rgba(255,138,31,.07) 46px 47px, transparent 47px 90px, rgba(47,191,74,.05) 90px 91px);
+  -webkit-mask: radial-gradient(60% 45% at 50% 50%, #000, transparent); mask: radial-gradient(60% 45% at 50% 50%, #000, transparent); }
+.boot::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .55; animation: bootStreak 1.6s linear infinite;
+  background: linear-gradient(90deg, transparent 0 40%, rgba(255,255,255,.05) 50%, transparent 60% 100%) 0 0 / 50% 3px repeat-y,
+    linear-gradient(90deg, transparent 0 30%, rgba(255,138,31,.12) 50%, transparent 70% 100%) 0 37% / 35% 1px no-repeat,
+    linear-gradient(90deg, transparent 0 30%, rgba(47,191,74,.1) 50%, transparent 70% 100%) 0 64% / 28% 1px no-repeat; }
+.boot > * { position: relative; z-index: 1; }
+.boot-stage::after { content: ""; position: absolute; top: 4%; bottom: 4%; width: 3px; left: 0; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(180deg, transparent, #ff8a1f 30%, #fff 50%, #ff8a1f 70%, transparent); box-shadow: 0 0 18px 4px rgba(255,138,31,.55);
+  animation: bootSweep 1.2s .35s cubic-bezier(.65,0,.35,1) both; }
+.boot-word { color: #121316; -webkit-text-stroke: 1px rgba(255,138,31,.28); }
+.boot-kart { animation: bootDraw 1.2s .35s cubic-bezier(.65,0,.35,1) both, bootGlow 2.4s 1.6s ease-in-out infinite; }
+.boot-bar i { background: linear-gradient(90deg, #ff8a1f, #2fbf4a); box-shadow: 0 0 10px rgba(255,138,31,.7); }
+.boot-sponsor { display: grid; justify-items: center; gap: 6px; animation: bootFade .6s 1.3s ease both; }
+.boot-sponsor img { height: 30px; width: auto; filter: drop-shadow(0 0 10px rgba(255,138,31,.35)); }
+.boot.out .boot-kart { transform: translateX(-14%) scale(1.06); filter: blur(1.5px) drop-shadow(0 0 24px rgba(255,138,31,.6)); transition: transform .55s cubic-bezier(.5,0,.75,0), filter .55s; }
+@keyframes bootSweep { 0% { left: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+@keyframes bootGlow { 50% { filter: drop-shadow(0 0 22px rgba(255,138,31,.32)) drop-shadow(0 0 4px rgba(47,191,74,.25)); } }
+@keyframes bootStreak { from { background-position: -50% 0, -40% 37%, -30% 64%; } to { background-position: 150% 0, 140% 37%, 130% 64%; } }
+@media (max-height: 420px) { .boot { gap: 14px; } .boot-sponsor img { height: 24px; } }
+.boot.quick *, .boot.quick::after, .boot.quick .boot-stage::after { animation: none !important; }
+.boot.quick .boot-stage::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .boot *, .boot, .boot::after { animation: none !important; transition: none !important; } }
+/* time and date, top centre: full screen hides the phone's own status bar */
+.timebox { position: fixed; z-index: 21; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  display: grid; justify-items: center; pointer-events: none; text-shadow: 0 1px 8px rgba(0,0,0,.35); }
+.clock { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.datetxt { font-size: 11px; color: var(--fg2); line-height: 1.3; }
+.status { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 2px; border: 0; background: transparent;
+  color: var(--fg2); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.status .ico { width: 12px; height: 12px; transform: rotate(-90deg); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--fg2); flex: none; }
+.status[data-s="live"] .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 30%, transparent); }
+.status[data-s="stale"] .dot { background: var(--warn); }
+.status[data-s="error"] .dot { background: var(--crit); }
+/* top centre: fault banner and lap timer */
+.topcenter { position: fixed; z-index: 19; top: calc(60px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  display: grid; justify-items: center; gap: 8px; width: max-content; max-width: min(560px, calc(100vw - 300px)); pointer-events: none; }
+.topcenter > * { pointer-events: auto; }
+.alert { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; border-radius: 14px; font-size: 14px; font-weight: 500; min-width: 0; max-width: 100%; }
+.alert .tag { font-weight: 700; }
+.alert #alertText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alert[data-sev="none"], .alert[data-sev="ok"] { display: none; }
+.alert[data-sev="warn"] { background: color-mix(in srgb, var(--warn) 22%, var(--card)); color: var(--fg); }
+.alert[data-sev="warn"] .ico, .alert[data-sev="warn"] .tag { color: var(--warn); }
+.alert[data-sev="crit"] { background: var(--crit); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .78; } }
+.lappill { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 5px 0 14px; border-radius: 999px; }
+.lappill.idle { padding: 0 14px 0 5px; }
+body:not([data-tab="drive"]) .lappill { display: none; }
+.lappill .t { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
+.lappill .sub { font-size: 12px; color: var(--fg2); }
+.lappill .pbtn { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--fill); color: var(--accent); }
+.lappill .pbtn .ico { width: 18px; height: 18px; }
+.lappill .pbtn.stop { color: var(--fg2); }
+.lappill .start { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--fg); font-size: 14px; font-weight: 600; min-height: 44px; padding: 0; }
+.lappill .start .pbtn { pointer-events: none; }
+
+main { min-height: 100dvh; }
+.view:not(.drive) { max-width: 980px; margin: 0 auto;
+  padding: calc(88px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+
+/* ---------- cards ---------- */
+.card { background: var(--card); border-radius: var(--r); padding: 14px 16px; min-width: 0; min-height: 0; position: relative; overflow: hidden; }
+.lbl { font-size: 13px; font-weight: 500; color: var(--fg2); display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
+.val { font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; }
+.val small { font-size: 15px; font-weight: 500; color: var(--fg2); margin-left: 3px; letter-spacing: 0; }
+.sub { font-size: 13px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { position: relative; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; margin: 8px 0 6px; }
+.bar > i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; border-radius: 3px; background: var(--accent); transition: width .25s linear; }
+.iconbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -8px -8px -8px 0; border: 0; border-radius: 50%; background: var(--fill); color: var(--accent); }
+.iconbtn .ico { width: 18px; height: 18px; }
+
+/* ---------- Drive: full-screen stage (always dark: it is a studio for the car) ---------- */
+body[data-tab="drive"] { overflow: hidden; color-scheme: dark;
+  --fg: #ffffff; --fg2: #a3a7ae; --fg3: #5d6066; --card: #17191c; --card2: #24272b; --fill: rgba(130,134,142,.2);
+  --glass: rgba(20,22,25,.62); --glass-line: rgba(255,255,255,.09); --accent: var(--mode); --on-accent: #000; --ok: #2fbf4a; --warn: #ffd60a; --crit: #ff453a; --shadow: rgba(0,0,0,.5); }
+.drive { position: fixed; inset: 0; }
+/* drive mode colours the instruments: Eco green, Sport red, Drive stays PARCO orange */
+body { --mode: #ff8a1f; --mode-rgb: 255,138,31; }
+body[data-mode="eco"] { --mode: #2fbf4a; --mode-rgb: 47,191,74; }
+body[data-mode="sport"] { --mode: #ff3b30; --mode-rgb: 255,59,48; }
+/* a fine vignette frames the stage like a lens */
+.stage::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); }
+.stage::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .6s;
+  background: radial-gradient(90% 60% at 50% 100%, rgba(var(--mode-rgb),.16), transparent 70%), radial-gradient(70% 40% at 50% 0%, rgba(var(--mode-rgb),.07), transparent); }
+body[data-mode="eco"] .stage::after, body[data-mode="sport"] .stage::after { opacity: 1; }
+/* studio backdrop: a graphite cyclorama, the wall curving into the floor at a soft horizon band, an overhead softbox,
+   and a pool of light under the kart. The 3D view moves --hz (horizon) and --fx/--fy (under the kart) with the camera. */
+.stage { --g: clamp(136px, 31vmin, 232px); --hz: 38%; --fx: 50%; --fy: 62%; position: absolute; inset: 0; color: #fff; overflow: hidden;
+  background-color: #0a0b0d;
+  background-image:
+    radial-gradient(ellipse 30% 12% at var(--fx) var(--fy), rgba(255,255,255,.2), rgba(255,255,255,.06) 50%, transparent 75%),
+    radial-gradient(ellipse 60% 9% at 50% var(--hz), rgba(255,255,255,.12), transparent 75%),
+    radial-gradient(ellipse 110% 18% at 50% var(--hz), rgba(var(--mode-rgb),.12), transparent 70%),
+    radial-gradient(ellipse 70% 55% at 50% -8%, rgba(220,230,245,.22), transparent 72%),
+    linear-gradient(180deg, #0c0d10 0%, #1d2026 calc(var(--hz) - 24%), #343943 calc(var(--hz) - 1%), #3b404a var(--hz),
+      #23272d calc(var(--hz) + 8%), #15171b calc(var(--hz) + 30%), #08090b 100%);
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.kartwrap { position: absolute; inset: 0; }
+.kartwrap .kart { position: absolute; inset: 0; margin: auto; width: min(56vw, 280px); height: min(56vh, 400px); }
+.kartwrap.has3d .kart { display: none; }
+.stage3d { position: absolute; inset: 0; touch-action: none; opacity: 0; transition: opacity .5s ease; }
+.kartwrap.has3d .stage3d { opacity: 1; }
+.stage3d canvas { width: 100% !important; height: 100% !important; display: block; cursor: grab; }
+/* where the car is framed: the space the instruments leave (the 3D view reads this box) */
+.carsafe { position: absolute; left: 6vw; right: 6vw; top: calc(64px + env(safe-area-inset-top, 0px)); bottom: calc(var(--g) * .42); pointer-events: none; }
+.kartwrap.flying ~ .gauge, .kartwrap.flying ~ .minimap { opacity: 0; }
+.gauge, .minimap { transition: opacity .25s ease; }
+
+/* instruments */
+.gauge { position: absolute; z-index: 2; display: flex; align-items: flex-end; gap: calc(var(--g) * .05); pointer-events: none; color: #fff; }
+.gauge::before { content: ""; position: absolute; z-index: -1; inset: -32% -22% -18%; background: radial-gradient(closest-side, rgba(5,6,8,.72), rgba(5,6,8,0)); }
+.speedg { right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+.battg { left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+.dial { position: relative; width: var(--g); aspect-ratio: 1; flex: none; container-type: inline-size; }
+.dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gin { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding-top: 14%; }   /* below the top numbers */
+.dial .big { font-size: 17cqw; font-weight: 700; letter-spacing: -.035em; line-height: .92; text-shadow: 0 2px 14px rgba(0,0,0,.6); }
+.dial .u { font-size: max(8px, 4.6cqw); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.72); }
+.dial .sm { font-size: max(9px, 4.8cqw); color: rgba(255,255,255,.62); margin-top: 2px; }
+.dial .mode { margin: 1.5cqw -10px -6px; padding: 4px 10px 6px; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: max(8px, 4.4cqw);
+  font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--mode); cursor: pointer; pointer-events: auto; }   /* tap: next drive mode */
+.dial .mode:active { background: rgba(255,255,255,.12); }
+body:not([data-mode="eco"]):not([data-mode="sport"]) .dial .mode { color: rgba(255,255,255,.5); }   /* Drive: quiet, but still there to tap */
+.dial .trk { fill: none; stroke: rgba(255,255,255,.13); stroke-linecap: round; }
+.dial .val { fill: none; stroke: var(--mode); stroke-linecap: round; stroke-dasharray: 100 100; stroke-dashoffset: 100; transition: stroke-dashoffset .22s linear, stroke .3s;
+  filter: drop-shadow(0 0 6px rgba(var(--mode-rgb),.55)); }
+.dial .val.regen { stroke: #2fbf4a; filter: drop-shadow(0 0 6px rgba(47,191,74,.5)); }
+.dial .red { fill: none; stroke: rgba(255,69,58,.85); }
+.dial .tick { stroke: rgba(255,255,255,.62); stroke-width: 2; } .dial .tick.minor { stroke: rgba(255,255,255,.3); stroke-width: 1.4; }
+.dial text { fill: rgba(255,255,255,.75); font: 600 13px var(--font); text-anchor: middle; dominant-baseline: middle; }
+/* the same squared digits as the driver's dashboard, so both screens read as one design */
+.dial .big, .dial text, .socbar .pct { font-family: "Chakra Petch", var(--font); letter-spacing: 0; }
+.dial .big small { font-size: .42em; font-weight: 600; letter-spacing: 0; margin-left: 1px; color: rgba(255,255,255,.7); }
+.kwdial { width: calc(var(--g) * .62); margin-bottom: calc(var(--g) * .02); }
+
+/* mini map: round, north-up, edges fading into the stage; the arrow in the middle is the kart */
+.minimap { position: absolute; z-index: 2; top: calc(8px + env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px));
+  width: clamp(170px, 42vmin, 330px); aspect-ratio: 1; border-radius: 50%; cursor: pointer;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 62%, rgba(0,0,0,.5) 82%, transparent 100%); mask-image: radial-gradient(circle closest-side, #000 62%, rgba(0,0,0,.5) 82%, transparent 100%); }
+.minimap .mm { position: absolute; inset: 0; background: transparent; }
+.minimap::after { content: ""; position: absolute; inset: 0; z-index: 700; border-radius: 50%; }   /* takes the tap (opens the full map) before the map can */
+.minimap .leaflet-container { background: transparent; }
+.minimap .leaflet-tile-pane { opacity: .82; }
+.mm-arrow { position: absolute; z-index: 650; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; transition: transform .3s linear;
+  filter: drop-shadow(0 0 6px rgba(255,138,31,.9)); }
+.mm-n { position: absolute; z-index: 650; top: 9%; left: 50%; transform: translateX(-50%); font: 700 11px var(--font); color: #ff8a1f; pointer-events: none; text-shadow: 0 1px 4px #000; }
+.mm-note { position: absolute; z-index: 650; inset: 0; display: grid; place-items: center; font-size: 12px; color: rgba(255,255,255,.6); pointer-events: none; }
+
+
+/* split view: labels, lines, close button, hold ring */
+.klabels { position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.klabel { position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 11px; border: 1px solid var(--glass-line);
+  border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; font: 600 12px var(--font);
+  white-space: nowrap; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.5); pointer-events: none; }
+.kartwrap.split .klabel { pointer-events: auto; }
+.klabel::after { content: ""; position: absolute; inset: -7px; }
+.klabel .dot { width: 7px; height: 7px; }
+.klabel[data-sev="none"] > .dot { background: #ff8a1f; }
+.klabel:focus-visible { outline: 2px solid #ff8a1f; }
+.klines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.klines path { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 1; }
+.klines circle { fill: #ff8a1f; stroke: #0b0c0e; stroke-width: 1.5; }
+.kdone { position: absolute; z-index: 4; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(120px + env(safe-area-inset-top, 0px)); display: grid; place-items: center; width: 36px; height: 36px;
+  padding: 0; border: 1px solid var(--glass-line); border-radius: 50%; background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #c9cdd3; cursor: pointer; }
+.kdone svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.kdone::after { content: ""; position: absolute; inset: -4px; }
+.khold { position: absolute; z-index: 4; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#ff8a1f var(--p, 0%), transparent 0); -webkit-mask: radial-gradient(circle, transparent 22px, #000 23px); mask: radial-gradient(circle, transparent 22px, #000 23px); }
+.khold.go { animation: khold .5s linear forwards; }
+@property --p { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+@keyframes khold { to { --p: 100%; } }
+/* kart apart: only the kart, its labels and the close button stay (a fault banner still shows) */
+body.kart-split .gauge, body.kart-split .minimap, body.kart-split .hudbar, body.kart-split .timebox { opacity: 0; pointer-events: none; }
+.hudbar, .timebox { transition: opacity .3s ease; }
+
+/* kart drawing (flat fallback) */
+.kart .shadow { fill: rgba(0,0,0,.5); }
+.kart .chassis { fill: #24272b; stroke: rgba(90,94,102,.5); stroke-width: 1.2; }
+.kart .seat { fill: #17191c; stroke: rgba(90,94,102,.5); }
+.kart .frame { stroke: #5d6066; stroke-width: 2.4; stroke-linecap: round; fill: none; }
+.kart .tyre { fill: #0b0b0c; stroke: #5d6066; stroke-width: 1; }
+.zone { fill: rgba(130,134,142,.2); stroke: #5d6066; stroke-width: 1.2; transition: fill .4s, stroke .4s; }
+.zone[data-sev="ok"] { fill: rgba(255,138,31,.3); stroke: #ff8a1f; }
+.zone[data-sev="warn"] { fill: rgba(255,214,10,.45); stroke: #ffd60a; }
+.zone[data-sev="crit"] { fill: rgba(255,69,58,.6); stroke: #ff453a; animation: pulse 1.2s ease-in-out infinite; }
+.kart .lampz { fill: rgba(130,134,142,.2); stroke: #5d6066; transition: fill .3s; }
+.kart[data-lamp="on"] .lampz { fill: #fff4d6; stroke: #fff4d6; }
+.kart[data-lamp="auto"] .lampz { fill: rgba(255,244,214,.4); }
+[data-sev="ok"] > .dot { background: var(--ok); } [data-sev="warn"] > .dot { background: var(--warn); } [data-sev="crit"] > .dot { background: var(--crit); }
+[data-sev="none"] > .dot, [data-sev=""] > .dot { background: var(--fg3); }
+.kv .dot { width: 7px; height: 7px; }
+.state[data-sev="warn"] { color: var(--warn); } .state[data-sev="crit"] { color: var(--crit); }
+.hint { font-size: 12px; color: var(--fg2); margin: 0; }
+
+/* segmented control */
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); padding: 2px; border-radius: 10px; background: var(--fill); }
+.seg button { min-height: 36px; border: 0; border-radius: 8px; background: transparent; font-size: 14px; font-weight: 500; padding: 0 6px; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--card2); font-weight: 600; box-shadow: 0 2px 6px var(--shadow); }
+:root[data-theme="light"] .seg button[aria-pressed="true"] { background: #fff; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .seg button[aria-pressed="true"] { background: #fff; } }
+.seg button:disabled { opacity: .4; cursor: not-allowed; }
+.segrow { display: grid; gap: 8px; padding: 12px 16px; }
+.segrow .lbl { font-size: 14px; color: var(--fg); }
+.radio .rowi[aria-checked="true"]::after { content: ""; width: 9px; height: 16px; margin-right: 4px; border: solid var(--accent); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg) translateY(-3px); }
+
+/* ---------- other views ---------- */
+.view h2 { font-size: 22px; font-weight: 700; letter-spacing: -.01em; margin: 6px 4px 10px; }
+.view h3 { font-size: 13px; font-weight: 500; color: var(--fg2); margin: 18px 4px 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.tile { padding: 12px 14px; border-radius: 16px; }
+button.tile { display: block; width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.chart { touch-action: pan-y; cursor: crosshair; }
+.tile .val { font-size: 24px; }
+.tile .val small { font-size: 13px; }
+.tile[data-sev="crit"] .val { color: var(--crit); }
+.tile .state { font-size: 12px; min-height: 15px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
+canvas { display: block; width: 100%; }
+.chart { height: 140px; margin-top: 8px; }
+.track { height: min(56vh, 420px); border-radius: 12px; overflow: hidden; background: var(--card2); z-index: 0; }
+.lapstats { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.lapstats .val { font-size: 26px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px;
+  background: var(--fill); font-weight: 600; font-size: 15px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.danger { color: var(--crit); }
+.btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.note { font-size: 13px; color: var(--fg2); margin: 8px 4px 0; max-width: 62ch; }
+a { color: var(--accent); }
+
+/* settings: grouped inset list */
+.group { background: var(--card); border-radius: 14px; overflow: hidden; }
+.group > * + * { border-top: 1px solid var(--sep); }
+.rowi { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 16px; width: 100%; border-left: 0; border-right: 0; border-bottom: 0; background: transparent; text-align: left; font-size: 16px; }
+.group > .rowi:first-child { border-top: 0; }
+.rowi > span:first-child { flex: 1; }
+.rowi .muted { color: var(--fg2); }
+.rowi input { flex: 1.4; min-width: 0; border: 0; background: transparent; text-align: right; font-size: 16px; padding: 8px 0; color: var(--fg); }
+.rowi input::placeholder { color: var(--fg3); }
+.rowi input.switch { flex: none; width: 51px; padding: 0; text-align: left; }
+.chev { width: 16px; height: 16px; color: var(--fg3); transform: rotate(-90deg); flex: none; }
+.rowi input:focus { outline: none; }
+.rowi:focus-within { background: var(--fill); }
+.settings { max-width: 640px; margin: 0 auto; }
+.switch { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 51px; height: 31px; margin: 0; border-radius: 999px; background: var(--fill); cursor: pointer; transition: background-color .2s; }
+.switch::before { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.3); transition: transform .2s; }
+.switch:checked { background: var(--ok); } .switch:checked::before { transform: translateX(20px); }
+
+/* part detail sheet: medium height so the highlighted part stays visible above it; scrolls for the rest */
+#partSheet { max-height: 56dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (min-width: 700px) and (min-aspect-ratio: 13/10) { #partSheet { max-height: 92dvh; } }
+.pstatus { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: -4px 0 12px; }
+.pstatus[data-sev="ok"] { color: var(--ok); } .pstatus[data-sev="warn"] { color: var(--warn); } .pstatus[data-sev="crit"] { color: var(--crit); } .pstatus[data-sev="none"] { color: var(--fg2); }
+.kv .rowi { min-height: 44px; font-size: 15px; }
+.kv .rowi .num { color: var(--fg2); }
+.faultlist { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.faultlist li { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; font-weight: 600; font-size: 14px; background: color-mix(in srgb, var(--crit) 18%, var(--card)); }
+
+/* sheet */
+.scrim { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.4); opacity: 0; transition: opacity .25s; }
+.sheet { position: fixed; z-index: 31; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 480px; border-radius: 22px 22px 0 0; border-bottom: 0;
+  padding: 8px max(18px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px));
+  transform: translateY(105%); transition: transform .3s cubic-bezier(.2,.8,.2,1); box-shadow: 0 -10px 40px var(--shadow); }
+body.sheet-open .scrim { opacity: 1; }
+body.sheet-open .sheet { transform: none; }
+.grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--fg3); margin: 0 auto 8px; }
+.sheet header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.sheet h2 { font-size: 20px; margin: 0; }
+.sheet .opts { display: grid; gap: 10px; }
+.sheet .btn { width: 100%; justify-content: flex-start; min-height: 52px; }
+.sheet .btn small { margin-left: auto; font-weight: 500; font-size: 13px; color: inherit; opacity: .75; }
+.sheet .btn[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.toast { position: fixed; z-index: 40; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  padding: 12px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; max-width: calc(100% - 32px); box-shadow: 0 10px 30px var(--shadow); }
+
+/* ---------- sizes ----------
+   Instruments scale with the screen (vmin); these only adjust the in-between cases. */
+/* phone upright: smaller dials, the power dial and battery details step aside, the car sits between the map and the dials */
+@media (max-aspect-ratio: 1/1) {
+  .stage { --g: clamp(112px, 31vw, 160px); }
+  .kwdial { display: none; }
+  .minimap { width: clamp(140px, 44vw, 220px); }
+  .carsafe { left: 2vw; right: 2vw; top: calc(clamp(140px, 44vw, 220px) + 4px + env(safe-area-inset-top, 0px)); bottom: calc(var(--g) + 28px); }
+  .timebox { left: max(12px, env(safe-area-inset-left, 0px)); transform: none; top: calc(62px + env(safe-area-inset-top, 0px)); justify-items: start; }
+  body:not([data-tab="drive"]) .timebox { left: auto; right: 16px; top: calc(14px + env(safe-area-inset-top, 0px)); justify-items: end; }
+  body:not([data-tab="drive"]) .brand { display: none; }
+  .topcenter { max-width: calc(100vw - 32px); top: auto; bottom: calc(var(--g) + 44px + env(safe-area-inset-bottom, 0px)); }
+}
+/* short screens (phone sideways): tighter instruments */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  .stage { --g: clamp(118px, 39vh, 180px); }
+  .minimap { width: clamp(130px, 46vh, 230px); }
+  .carsafe { top: calc(40px + env(safe-area-inset-top, 0px)); bottom: calc(var(--g) * .28); left: calc(var(--g) * .55); right: calc(var(--g) * .55); }
+  .view:not(.drive) { padding-top: calc(86px + env(safe-area-inset-top, 0px)); }
+}
+/* wide screens: the side sheet replaces the bottom sheet */
+@media (min-width: 700px) and (min-aspect-ratio: 13/10) {
+  .toast { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .sheet { bottom: auto; top: 50%; border-radius: 22px; border-bottom: 1px solid var(--glass-line); transform: translateY(-40%) scale(.96); opacity: 0;
+    transition: transform .25s, opacity .25s; padding-bottom: 18px; max-height: 92dvh; overflow: auto; }
+  body.sheet-open .sheet { transform: translateY(-50%); opacity: 1; }
+  .grabber { display: none; }
+}
+
+/* accessibility states */
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { .glass { background: var(--card); -webkit-backdrop-filter: none; backdrop-filter: none; border-color: var(--fg3); }
+  .card, .group { box-shadow: inset 0 0 0 1px var(--fg3); } :root { --fg2: var(--fg); } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-drive" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.2"/><path d="M3.5 10.5h6.3M14.2 10.5h6.3M12 14.2V21"/></symbol>
+  <symbol id="i-systems" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><path d="M4 21h16"/></symbol>
+  <symbol id="i-traction" viewBox="0 0 24 24"><circle cx="12" cy="9" r="6.5"/><circle cx="12" cy="9" r="2"/><path d="M4 19c2-1.5 3.500 1.500 5.500 0s3.500 1.500 5.500 0 3.500 1.500 5 0"/></symbol>
+  <symbol id="i-laps" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.5 9"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.4v.1"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M12 7.5v6M12 16.5v.1"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 4h11l-2 4 2 4H6"/></symbol>
+  <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.500 5v14M15.500 5v14" stroke-width="3.500"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-batt" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3"/><path d="M7 12h5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+
+<!-- launch screen, like the team website's intro: the kart drawn in, VOLTA rising behind it, then it fades into the app -->
+<div class="boot" id="boot" role="dialog" aria-label="VOLTA is starting">
+  <p class="boot-pre">Sonic Engineering presents</p>
+  <div class="boot-stage"><span class="boot-word" aria-hidden="true">VOLTA</span><img class="boot-kart" src="kart-line.png" alt="VOLTA kart"></div>
+  <div class="boot-bar" aria-hidden="true"><i id="bootBar"></i></div>
+  <div class="boot-sponsor"><img src="parco-logo.png" alt="PARCO"></div>
+</div>
+<div class="app" id="app">
+  <!-- floating bar: menu, clock and date (the phone's own status bar is hidden in full screen), connection status -->
+  <header class="hudbar">
+    <div class="menuwrap">
+      <button class="menubtn glass" id="menuBtn" type="button" aria-label="Menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">
+        <svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <nav class="menu glass" id="menu" role="menu" aria-label="Pages" hidden>
+        <button type="button" role="menuitem" data-tab="drive"><svg class="ico" aria-hidden="true"><use href="#i-drive"/></svg>Drive</button>
+        <button type="button" role="menuitem" data-tab="systems"><svg class="ico" aria-hidden="true"><use href="#i-systems"/></svg>Systems</button>
+        <button type="button" role="menuitem" data-tab="traction"><svg class="ico" aria-hidden="true"><use href="#i-traction"/></svg>Traction</button>
+        <button type="button" role="menuitem" data-tab="laps"><svg class="ico" aria-hidden="true"><use href="#i-laps"/></svg>Laps</button>
+        <button type="button" role="menuitem" data-tab="settings"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Settings</button>
+      </nav>
+    </div>
+    <button class="backbtn glass" id="backBtn" type="button" aria-label="Back to Drive"><svg class="ico" aria-hidden="true"><use href="#i-back"/></svg>Drive</button>
+    <div class="brand"><img id="logo" src="parco-logo.png" alt="PARCO" hidden><span class="wordmark" id="wordmark" aria-label="PARCO, title sponsor">PARCO</span></div>
+    <button class="status" id="chip" data-s="idle" type="button" aria-haspopup="dialog" aria-controls="sheet">
+      <span class="dot" aria-hidden="true"></span><span id="chipText">Not connected</span><svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button>
+  </header>
+  <div class="rotate" aria-live="polite"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="16" y="6" width="16" height="30" rx="3"/><path d="M8 36a16 16 0 0 0 28 6M36 42l1-6-6 1"/></svg><p>Turn your phone sideways</p></div>
+  <div class="timebox"><span class="clock num" id="clock">--:--</span><span class="datetxt" id="dateTxt"></span></div>
+  <div class="topcenter">
+    <div class="alert glass" id="alert" data-sev="none" role="status" aria-live="polite">
+      <svg class="ico"><use id="alertIco" href="#i-ok"/></svg><span class="tag" id="alertTag">Status</span><span id="alertText"></span>
+    </div>
+  </div>
+
+  <main id="main">
+    <!-- Drive: the car fills the screen, instruments float in the corners -->
+    <section class="view drive" id="view-drive" aria-label="Drive">
+      <div class="stage">
+        <div class="kartwrap">
+          <svg class="kart" id="kart" viewBox="0 0 160 230" role="img" aria-label="Kart, top view" data-lamp="auto">
+            <ellipse class="shadow" cx="80" cy="120" rx="76" ry="104" opacity=".35"/>
+            <path class="frame" d="M44 56 H116 M42 178 H118"/>
+            <g data-part="tyres"><rect class="tyre" x="12" y="36" width="24" height="40" rx="7"/><rect class="tyre" x="124" y="36" width="24" height="40" rx="7"/>
+            <rect class="tyre" x="6" y="152" width="30" height="52" rx="8"/><rect class="tyre" x="124" y="152" width="30" height="52" rx="8"/></g>
+            <path class="chassis" d="M62 14 Q80 8 98 14 L108 52 L116 120 L118 186 Q118 214 80 216 Q42 214 42 186 L44 120 L52 52 Z"/>
+            <g data-part="headlights"><rect class="lampz" x="62" y="16" width="10" height="6" rx="2"/><rect class="lampz" x="88" y="16" width="10" height="6" rx="2"/></g>
+            <rect class="seat" x="52" y="92" width="25" height="40" rx="8"/><rect class="seat" x="83" y="92" width="25" height="40" rx="8"/>
+            <rect class="zone" id="z-battery" data-part="battery" x="40" y="138" width="80" height="14" rx="4"/>
+            <rect class="zone" data-part="battery" x="74" y="70" width="12" height="70" rx="3"/>
+            <rect class="zone" id="z-inverter" data-part="inverter" x="60" y="154" width="40" height="8" rx="3"/>
+            <rect class="zone" id="z-motor" data-part="motor" x="64" y="166" width="32" height="22" rx="10"/>
+            <rect class="zone" id="z-cooling" data-part="cooling" x="58" y="192" width="44" height="10" rx="3"/>
+          </svg>
+          <div class="stage3d" id="stage3d" aria-hidden="true"></div>
+        </div>
+        <div class="carsafe" id="carSafe" aria-hidden="true"></div>
+
+        <div class="minimap" id="miniMap" role="button" tabindex="0" aria-label="Map. Opens the full-screen map">
+          <div class="mm" id="miniMapCanvas"></div>
+          <span class="mm-n" aria-hidden="true">N</span>
+          <svg class="mm-arrow" id="mmArrow" viewBox="-14 -14 28 28" aria-hidden="true"><path d="M0 -12 L9 10 L0 5 L-9 10 Z" fill="#ff8a1f" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="mm-note" id="mmNote">No GPS yet</span>
+        </div>
+
+        <div class="gauge battg" role="group" aria-label="Battery">
+          <div class="dial" id="socDial"><svg viewBox="0 0 200 200" aria-hidden="true"></svg>
+            <div class="gin"><span class="big num"><span id="soc">--</span><small>%</small></span><span class="u">battery</span>
+              <span class="sm num" id="battLine">--</span><span class="sm num" id="rangeTxt">--</span></div></div>
+        </div>
+        <div class="gauge speedg" role="group" aria-label="Speed, power and charge">
+          <div class="dial kwdial" id="kwDial"><svg viewBox="0 0 200 200" aria-hidden="true"></svg>
+            <div class="gin"><span class="big num" id="kw">--</span><span class="u">kW</span></div></div>
+          <div class="dial" id="speedDial"><svg viewBox="0 0 200 200" aria-hidden="true"></svg>
+            <div class="gin"><span class="big num" id="kmh">--</span><span class="u" data-unit="speed">km/h</span><span class="sm num" id="rpm">-- rpm</span><button class="mode" id="modeTxt" type="button" aria-label="Drive mode. Tap to change"></button></div></div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Systems -->
+    <section class="view" id="view-systems" aria-label="Systems" hidden>
+      <h2>Systems</h2>
+      <div class="tiles" id="tiles"></div>
+      <h3>Last 2 minutes</h3>
+      <div class="charts">
+        <div class="card"><div class="lbl">Speed <span>km/h</span></div><canvas class="chart" id="cSpeed"></canvas></div>
+        <div class="card"><div class="lbl">Power <span>kW</span></div><canvas class="chart" id="cPower"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Traction (CEP): filled by traction.js -->
+    <section class="view" id="view-traction" aria-label="Traction" hidden></section>
+
+    <!-- Laps -->
+    <section class="view" id="view-laps" aria-label="Laps" hidden>
+      <h2>Laps</h2>
+      <div class="card">
+        <div class="lapstats">
+          <button class="btn primary" type="button" id="btnLap"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg>Start lap</button>
+          <div><div class="lbl">Last lap</div><div class="val num" id="lastLap">--</div></div>
+          <div><div class="lbl">Best lap</div><div class="val num" id="bestLap">--</div></div>
+          <div><div class="lbl">Laps</div><div class="val num" id="lapCount">0</div></div>
+        </div>
+      </div>
+      <h3>Track <span id="gpsText">· waiting for GPS</span></h3>
+      <div class="card"><div class="track" id="lapMap" role="application" aria-label="Session track map"></div><p class="note" id="mapLink"></p></div>
+      <h3>Session</h3>
+      <div class="card">
+        <div class="lbl" id="recCount">0 samples recorded</div>
+        <div class="btns"><button class="btn" type="button" id="btnCsv">Download CSV</button><button class="btn danger" type="button" id="btnClear">Clear Session</button></div>
+        <p class="note">Everything received is recorded on this phone until you clear it. The kart also keeps its own SD card log.</p>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="view settings" id="view-settings" aria-label="Settings" hidden>
+      <h2>Settings</h2>
+      <div class="group"><button class="rowi" type="button" id="srcRow"><span>Data source</span><span class="muted" id="srcVal">None</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+      <h3>Kart controls</h3>
+      <div class="group">
+        <div class="segrow"><div class="lbl">Drive mode</div>
+          <div class="seg" id="segMode" role="group" aria-label="Drive mode"><button type="button" data-v="0">Eco</button><button type="button" data-v="1">Drive</button><button type="button" data-v="2">Sport</button></div></div>
+        <div class="segrow"><div class="lbl">Headlamps</div>
+          <div class="seg" id="segLamp" role="group" aria-label="Headlamps"><button type="button" data-v="0">Auto</button><button type="button" data-v="1">On</button><button type="button" data-v="2">Off</button></div></div>
+      </div>
+      <p class="note" id="ctlState">Connect by Bluetooth to use the controls</p>
+      <div class="group" style="margin-top:10px"><label class="rowi" for="pin"><span>Control PIN</span><input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="Set in kart firmware" autocomplete="off"></label>
+        <div class="rowi"><span>Controls</span><span class="muted" id="pinState">Not connected</span></div></div>
+      <p class="note">Drive mode only lowers the battery current limit the motor controller already obeys, and the kart accepts a change only while stopped. Eco is the start-up mode. Throttle, contactors and safety functions are never controlled from the app.</p>
+      <h3>Online view</h3>
+      <div class="group"><label class="rowi" for="fbUrl"><span>Firebase URL</span><input id="fbUrl" type="url" placeholder="https://…firebaseio.com" autocomplete="off"></label></div>
+      <h3>Battery</h3>
+      <div class="group"><label class="rowi" for="packAh"><span>Pack capacity (Ah)</span><input id="packAh" type="number" inputmode="decimal" min="1" max="500" step="1" placeholder="40"></label></div>
+      <p class="note">Used only for the range estimate, with the 352 V nominal pack voltage (110 cells) and your average Wh/km over the last two minutes.</p>
+      <h3>Graphics</h3>
+      <div class="group radio" id="gfxGroup" role="radiogroup" aria-label="Graphics quality">
+        <button class="rowi" type="button" role="radio" data-v="auto"><span>Automatic</span><span class="muted" id="gfxAutoNow"></span></button>
+        <button class="rowi" type="button" role="radio" data-v="high"><span>High</span><span class="muted">Best looking</span></button>
+        <button class="rowi" type="button" role="radio" data-v="balanced"><span>Balanced</span><span class="muted">Lighter on the phone</span></button>
+        <button class="rowi" type="button" role="radio" data-v="smooth"><span>Smooth</span><span class="muted">For older phones</span></button>
+        <button class="rowi" type="button" role="radio" data-v="off"><span>Off</span><span class="muted">Flat top view</span></button>
+      </div>
+      <p class="note">Automatic starts at High on capable phones and steps down by itself if frames get slow. Changing this reloads the app.</p>
+      <h3>Paint</h3>
+      <div class="group radio" id="paintGroup" role="radiogroup" aria-label="Kart paint">
+        <button class="rowi" type="button" role="radio" data-v="app"><span>App paint</span><span class="muted">Studio look</span></button>
+        <button class="rowi" type="button" role="radio" data-v="blender"><span>Blender paint</span><span class="muted">Like the Blender renders</span></button>
+      </div>
+      <p class="note">Blender paint adds soft shadows, studio reflections and the renders' colours. Changing this reloads the app.</p>
+      <h3>Display and sound</h3>
+      <div class="group">
+        <div class="segrow"><div class="lbl">Speed units</div>
+          <div class="seg" id="segUnits" role="group" aria-label="Speed units"><button type="button" data-v="kmh">km/h</button><button type="button" data-v="mph">mph</button></div></div>
+      </div>
+      <div class="group" style="margin-top:10px">
+        <div class="segrow"><div class="lbl">Kart sensitivity</div>
+          <div class="seg" id="segSens" role="group" aria-label="How far the 3D kart turns when you drag it"><button type="button" data-v="low">Low</button><button type="button" data-v="medium">Medium</button><button type="button" data-v="high">High</button></div></div>
+      </div>
+      <div class="group" style="margin-top:10px">
+        <label class="rowi" for="optAwake"><span>Keep screen on</span><input class="switch" type="checkbox" id="optAwake"></label>
+        <label class="rowi" for="optBuzz"><span>Vibration</span><input class="switch" type="checkbox" id="optBuzz"></label>
+      </div>
+      <p class="note">Vibration works on Android phones.</p>
+      <h3>Session</h3>
+      <div class="group"><button class="rowi" type="button" id="btnReset"><span style="color:var(--crit)">Reset session</span></button></div>
+      <p class="note">Clears the recorded samples, lap times and the track. Download the CSV from Laps first if you need them.</p>
+      <div id="installBox" hidden>
+        <h3>App</h3>
+        <div class="group"><button class="rowi" type="button" id="btnInstall"><span>Install on This Phone</span><svg class="ico chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>
+      </div>
+      <h3>About</h3>
+      <div class="group"><div class="rowi"><span>GIKI Electric Crosskart</span><span class="muted">Traction v1</span></div><div class="rowi"><span>Title sponsor</span><span class="muted">PARCO</span></div><div class="rowi"><span>Map data</span><span class="muted">© OpenStreetMap contributors</span></div></div>
+    </section>
+  </main>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet glass" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="grabber" aria-hidden="true"></div>
+  <header><h2 id="sheetTitle">Data source</h2><button class="iconbtn" style="margin:0" type="button" id="sheetClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></header>
+  <div class="opts">
+    <button class="btn primary" id="btnBle" type="button"><svg class="ico" aria-hidden="true"><use href="#i-bt"/></svg>Connect to Kart<small>Bluetooth</small></button>
+    <button class="btn" id="btnCloud" type="button"><svg class="ico" aria-hidden="true"><use href="#i-cloud"/></svg>Watch Online<small>Firebase</small></button>
+    <button class="btn" id="btnDemo" type="button" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg>Demo Data<small>No kart needed</small></button>
+    <button class="btn danger" id="btnStop" type="button" hidden><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg>Disconnect</button>
+  </div>
+</div>
+<div class="sheet glass" id="partSheet" role="dialog" aria-modal="true" aria-labelledby="partTitle" hidden>
+  <div class="grabber" aria-hidden="true"></div>
+  <header><h2 id="partTitle">Part</h2><button class="iconbtn" style="margin:0" type="button" id="partClose" aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button></header>
+  <div class="pstatus" id="partStatus" data-sev="none"><svg class="ico" aria-hidden="true"><use id="partStatusIco" href="#i-ok"/></svg><span id="partStatusText">No data yet</span></div>
+  <div class="group kv" id="partRows" aria-live="off"></div>
+  <ul class="faultlist" id="partFaults"></ul>
+  <p class="note" id="partNote" hidden></p>
+</div>
+<div class="toast glass" id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+// ---------- constants shared with the J1 firmware (app_link.h) ----------
+const NUS = "6e400001-b5a3-f393-e0a9-e50e24dcca9e", NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e", NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+const FAULT_TEXT = ["BMS data lost, stop", "Motor controller link lost", "Aux unit lost", "Motor controller fault", "Weak cell",
+  "Low battery", "Motor hot", "Inverter hot", "12 V battery low", "No GPS fix"];
+const CRIT_MASK = (1 << 0) | (1 << 1) | (1 << 3);
+const MC_FAULT = ["Overcurrent", "Bus overvoltage", "Bus undervoltage", "Motor overtemp", "Inverter overtemp", "Hall sensor", "Throttle",
+  "Gate driver", "Precharge", "Contactor weld", "Brake + throttle", "Safety loop open", "ECU link lost"];
+const MC_STATE = ["Booting", "Safety loop open", "Precharging", "HV ready", "Driving", "Fault"];
+const MODES = ["Eco", "Drive", "Sport"], LAMPS = ["Auto", "On", "Off"];
+// display ranges (estimates, tune on the kart)
+const RPM_MAX = 12000, RPM_RED = 11000, KW_MAX = 70, KW_MIN = -15, V_MIN = 304, V_MAX = 402, NOMINAL_V = 352, DEFAULT_AH = 40, DEFAULT_WH_KM = 90;
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { return localStorage.getItem("tc." + k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem("tc." + k, v); } catch (e) {} } };
+// ---------- feel: speed units, sounds, vibration ----------
+const MI = 0.621371;
+let unitMph = store.get("units", "kmh") === "mph";
+const spd = k => typeof k === "number" && isFinite(k) && unitMph ? k * MI : k;       // km/h in, the chosen unit out
+const spdUnit = () => unitMph ? "mph" : "km/h", distUnit = () => unitMph ? "mi" : "km";
+const optOn = k => store.get(k, "on") !== "off";
+const buzz = p => { if (optOn("buzz") && navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(p); } catch (e) {} };   // phones allow it only after a tap
+// sound effects: switched off for now. Each moment the app can play a sound has a named hook here,
+// so recorded sound files can be added later without touching the rest of the app.
+const sfx = { ignition() {}, whoosh() {}, split() {}, join() {}, swish() {}, tick() {}, mode(n) {}, lapStart() {}, lapStop() {}, alarm() {} };
+document.addEventListener("click", e => { if (e.target.closest("button, [role=button], .rowi")) { buzz(8); sfx.tick(); } }, true);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fin = x => typeof x === "number" && isFinite(x);
+const fmt = (x, d = 0) => { if (!fin(x)) return "--"; const r = x.toFixed(d); return /^-0(\.0+)?$/.test(r) ? r.slice(1) : r; };
+const clamp01 = x => Math.max(0, Math.min(1, x));
+let toastTimer;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3000); }
+
+const showLogo = () => { $("logo").hidden = false; $("wordmark").hidden = true; };
+if ($("logo").complete && $("logo").naturalWidth) showLogo(); else $("logo").addEventListener("load", showLogo);   // may already be loaded from cache
+$("logo").addEventListener("error", () => { $("logo").hidden = true; });
+
+// ---------- tiles (Systems) ----------
+const TILES = [
+  ["vpack", "Pack voltage", "V", 1], ["ipack", "Pack current", "A", 1], ["cellHi", "Highest cell", "V", 3], ["cellLo", "Lowest cell", "V", 3],
+  ["tBatt", "Battery temp", "°C", 0], ["tMot", "Motor temp", "°C", 0], ["tInv", "Inverter temp", "°C", 0], ["coolant", "Coolant", "°C", 0],
+  ["v12", "12 V battery", "V", 2], ["thr", "Throttle", "%", 0], ["mcState", "Motor controller", "", 0], ["gps", "GPS", "sats", 0], ["incline", "Pitch / roll", "°", 0]];
+const TILE_PART = { vpack: "battery", ipack: "battery", cellHi: "battery", cellLo: "battery", tBatt: "battery", v12: "battery", tMot: "motor", thr: "motor",
+  tInv: "inverter", coolant: "inverter", mcState: "inverter", gps: "tyres", incline: "tyres" };
+// [warn, crit, direction] : direction +1 = high is bad, -1 = low is bad (estimates, tune on the kart)
+const LIMITS = { tBatt: [45, 55, 1], tMot: [110, 140, 1], tInv: [70, 85, 1], coolant: [55, 65, 1], v12: [12.5, 11.6, -1], cellLo: [3.0, 2.8, -1], cellHi: [3.5, 3.6, 1] };
+$("tiles").innerHTML = TILES.map(([k, l]) => `<button type="button" class="card tile" id="t_${k}" data-part="${TILE_PART[k]}"><div class="lbl">${l}</div><div class="val num" id="v_${k}">--</div><div class="state" id="s_${k}"></div></button>`).join("");
+$("tiles").addEventListener("click", e => { const t = e.target.closest("[data-part]"); if (t) openPart(t.dataset.part); });
+function sev(k, x) {
+  const L = LIMITS[k]; if (!L || !fin(x)) return "";
+  const [w, c, dir] = L; if (dir > 0) return x >= c ? "crit" : x >= w ? "warn" : "ok";
+  return x <= c ? "crit" : x <= w ? "warn" : "ok";
+}
+const sevWord = (k, s) => !s || s === "ok" ? "" : (LIMITS[k] && LIMITS[k][2] < 0) ? (s === "crit" ? "Too low" : "Low") : (s === "crit" ? "Too high" : "High");
+function setTile(k, text, unit, s, word) {
+  $("v_" + k).innerHTML = unit ? `${text}<small>${unit}</small>` : text; $("t_" + k).dataset.sev = s || "";
+  const st = $("s_" + k); st.dataset.sev = s || ""; st.textContent = word ?? sevWord(k, s);
+}
+
+// temperature rings (Drive)
+const TEMPS = [["tMot", "Motor", 160], ["tInv", "Inverter", 100], ["tBatt", "Battery", 65]];
+
+// ---------- instruments (Drive): 270-degree dials drawn in SVG ----------
+const ARC0 = 225, SWEEP = 270, KWD = [-20, 80];   // KWD: power dial range, kW (regen to drive)
+
+function arcPath(f0, f1, r = 84) {
+  const p = f => { const a = (ARC0 - SWEEP * f) * Math.PI / 180; return [100 + r * Math.cos(a), 100 - r * Math.sin(a)]; };
+  const [x0, y0] = p(f0), [x1, y1] = p(f1), big = Math.abs(f1 - f0) * SWEEP > 180 ? 1 : 0, cw = f1 > f0 ? 1 : 0;
+  return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${big} ${cw} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+}
+function buildDial(id, { min, max, major, minor, label = v => v, red, low, zero, ends }) {
+  const f = v => (v - min) / (max - min);
+  let h = `<path class="trk" d="${arcPath(0, 1)}" stroke-width="9"/>`;
+  if (red != null) h += `<path class="red" d="${arcPath(f(red), 1)}" stroke-width="9"/>`;
+  if (low != null) h += `<path class="red" d="${arcPath(0, f(low))}" stroke-width="9"/>`;            // low end in red (battery)
+  for (let v = min; v <= max + 1e-6; v += minor) {
+    const a = (ARC0 - SWEEP * f(v)) * Math.PI / 180, mj = Math.abs(((v - min) / major) - Math.round((v - min) / major)) < 1e-6, r0 = 74, r1 = mj ? 64 : 69;
+    h += `<line class="tick${mj ? "" : " minor"}" x1="${(100 + r0 * Math.cos(a)).toFixed(1)}" y1="${(100 - r0 * Math.sin(a)).toFixed(1)}" x2="${(100 + r1 * Math.cos(a)).toFixed(1)}" y2="${(100 - r1 * Math.sin(a)).toFixed(1)}"/>`;
+    const end = Math.abs(v - min) < 1e-6 || Math.abs(v - max) < 1e-6, lr = end ? 101 : 52;      // end numbers sit outside the arc tips, keeping the middle free
+    if (mj && (!ends || end)) h += `<text x="${(100 + lr * Math.cos(a)).toFixed(1)}" y="${(100 - lr * Math.sin(a)).toFixed(1)}">${label(v)}</text>`;
+  }
+  if (zero != null) h += `<path class="val" id="${id}V" d="${arcPath(f(zero), 1)}" pathLength="100" stroke-width="9"/><path class="val regen" id="${id}R" d="${arcPath(f(zero), 0)}" pathLength="100" stroke-width="9"/>`;
+  else h += `<path class="val" id="${id}V" d="${arcPath(0, 1)}" pathLength="100" stroke-width="9"/>`;
+  $(id).querySelector("svg").innerHTML = h;
+}
+const setArc = (id, frac) => { const el = $(id); if (el) el.style.strokeDashoffset = 100 - 100 * clamp01(frac); };
+
+// ---------- data model ----------
+// Every source is turned into one sample: { t, kmh, rpm, soc, v, i, kw, cellHi, cellLo, tBatt, tMot, tInv, coolant, v12, mcState, mcFault, faults, lat, lon, sats, fix, pitch, roll, auxFlags, mode, lamp, thr }
+const num = s => { const x = parseFloat(s); return isFinite(x) ? x : null; };
+function fromBleLine(line) {
+  const f = line.split(",");
+  if (f[0] !== "K1" || f.length < 27) return null;
+  const n = f.map(num);
+  const s = { kmh: n[1], rpm: n[2], soc: n[3], v: n[4], i: n[5], kw: n[6], cellHi: n[7], cellLo: n[8], tBatt: n[9], tMot: n[10], tInv: n[11],
+    coolant: n[12], v12: n[13], mcState: n[14], mcFault: parseInt(f[15], 16), faults: parseInt(f[16], 16), lat: n[17], lon: n[18],
+    sats: n[19], fix: n[20] === 1, pitch: n[21], roll: n[22], auxFlags: n[23], mode: n[24], lamp: n[25], thr: n[26] };
+  if (s.coolant !== null && s.coolant <= -99) s.coolant = null;
+  if (s.mcState === 255) s.mcState = null;
+  return s;
+}
+function fromCloud(o) {
+  if (!o || typeof o !== "object") return null;
+  const g = o.gps || {}, m = o.mc || {}, b = o.bms || {}, a = o.aux || {}, im = o.imu || {}, app = o.app || {};
+  const v = num(b.v), i = num(b.i);
+  return { kmh: num(g.kmh), rpm: num(m.rpm), soc: num(b.soc), v, i, kw: fin(v) && fin(i) ? v * i / 1000 : null, cellHi: num(b.cellHi), cellLo: num(b.cellLo),
+    tBatt: num(b.tHi), tMot: num(m.tmot), tInv: num(m.tinv), coolant: num(a.coolant) <= -99 ? null : num(a.coolant), v12: num(a.v12),
+    mcState: fin(num(m.state)) ? num(m.state) : null, mcFault: num(m.fault) || 0, faults: num(o.faults) || 0, lat: num(g.lat), lon: num(g.lon),
+    sats: num(g.sats), fix: !!g.fix, pitch: num(im.pitch), roll: num(im.roll), auxFlags: num(a.flags), mode: fin(num(app.mode)) ? num(app.mode) : null,
+    lamp: fin(num(app.lamp)) ? num(app.lamp) : null, thr: num(m.thr) };
+}
+
+const HIST_MS = 120000;
+let hist = [], track = [], rec = [], lastRx = 0, last = null, source = null, lapNo = 0;
+let lastFix = null, lapTrack = [];                                          // the map line is drawn only while a lap is being timed
+function onSample(s) {
+  s.t = Date.now(); lastRx = s.t; last = s; s.lap = lapNo;
+  hist.push(s); while (hist.length && hist[0].t < s.t - HIST_MS) hist.shift();
+  if (s.fix && fin(s.lat) && fin(s.lon) && (s.lat !== 0 || s.lon !== 0)) {
+    lastFix = [s.lat, s.lon]; track.push(lastFix); if (track.length > 4000) track.shift();
+    if (lapStart) { lapTrack.push(lastFix); if (lapTrack.length > 6000) lapTrack.shift(); }
+  }
+  if (rec.length < 60000) rec.push(s);
+  render(s);
+}
+
+// range: pack energy left / recent Wh per km (estimate)
+function whPerKm() {
+  let e = 0, d = 0;
+  for (let j = 1; j < hist.length; j++) {
+    const a = hist[j - 1], b = hist[j], dt = (b.t - a.t) / 3600000;
+    if (dt <= 0 || dt > 0.0003) continue;                                    // skip gaps over ~1 s
+    if (fin(b.kw)) e += b.kw * 1000 * dt; if (fin(b.kmh)) d += b.kmh * dt;
+  }
+  return d > 0.3 && e > 0 ? e / d : null;
+}
+
+// ---------- rendering ----------
+function worst(...l) { return l.includes("crit") ? "crit" : l.includes("warn") ? "warn" : l.includes("ok") ? "ok" : ""; }
+let rangeKm = null;
+function render(s) {
+  // speed dial: rpm arc, speed, mode
+  $("kmh").textContent = fmt(spd(s.kmh), 0);
+  $("rpm").textContent = `${fin(s.rpm) ? Math.round(s.rpm).toLocaleString("en-US") : "--"} rpm`;
+  setArc("speedDialV", Math.abs(s.rpm || 0) / RPM_MAX); $("speedDialV").style.stroke = Math.abs(s.rpm || 0) >= RPM_RED ? "#ff453a" : "";
+  const md = s.mode === 0 ? "eco" : s.mode === 2 ? "sport" : "";                 // Drive keeps the orange theme
+  $("modeTxt").textContent = fin(s.mode) && MODES[s.mode] ? MODES[s.mode] : "";
+  if (document.body.dataset.mode !== md) document.body.dataset.mode = md;
+  // power dial: drive (orange) from zero clockwise, regen (green) from zero anticlockwise
+  $("kw").textContent = fmt(s.kw, 1);
+  const kw = fin(s.kw) ? s.kw : 0;
+  setArc("kwDialV", kw > 0 ? kw / KWD[1] : 0); setArc("kwDialR", kw < 0 ? kw / KWD[0] : 0);
+  // battery dial: charge 0-100 %, coloured by level; pack voltage, battery temperature and range under it
+  $("soc").textContent = fmt(s.soc, 0);
+  setArc("socDialV", fin(s.soc) ? s.soc / 100 : 0);
+  $("socDialV").style.stroke = !fin(s.soc) ? "" : s.soc < 10 ? "#ff453a" : s.soc < 20 ? "#ffd60a" : "#2fbf4a";
+  $("battLine").textContent = `${fmt(s.v, 0)} V · ${fmt(s.tBatt, 0)} °C`;
+  // range estimate from charge, pack size and recent consumption (the dashboard shows it)
+  const ah = parseFloat(store.get("packAh", "")) || DEFAULT_AH, wk = whPerKm();
+  rangeKm = fin(s.soc) ? s.soc / 100 * NOMINAL_V * ah / (wk || DEFAULT_WH_KM) : null;
+  const rd = spd(rangeKm); $("rangeTxt").textContent = fin(rd) ? `~${fmt(rd, rd < 10 ? 1 : 0)} ${distUnit()}` : `-- ${distUnit()}`;
+
+  // faults
+  const list = [], has = b => !!(s.faults & (1 << b)), mcHas = b => !!(s.mcFault & (1 << b));
+  let crit = false;
+  for (let b = 0; b < FAULT_TEXT.length; b++) if (has(b)) { list.push(FAULT_TEXT[b]); if (CRIT_MASK & (1 << b)) crit = true; }
+  for (let b = 0; b < MC_FAULT.length; b++) if (mcHas(b)) { list.push("MC: " + MC_FAULT[b]); crit = true; }
+  if (s.mcState === 5) crit = true;
+  const al = $("alert");
+  if (list.length) { if (crit && al.dataset.sev !== "crit") sfx.alarm(); al.dataset.sev = crit ? "crit" : "warn"; $("alertText").textContent = list.join(" · "); $("alertTag").textContent = crit ? "Stop" : "Warning"; $("alertIco").setAttribute("href", crit ? "#i-stop" : "#i-warn"); }
+  else { al.dataset.sev = "ok"; $("alertText").textContent = "All systems normal"; $("alertTag").textContent = ""; $("alertIco").setAttribute("href", "#i-ok"); }
+
+  // kart zones: temperature limits plus the fault bits that belong to each part
+  const sc = worst(sev("cellLo", s.cellLo), sev("cellHi", s.cellHi));   // cells, for the battery zone
+  const zb = has(0) ? "crit" : worst(sev("tBatt", s.tBatt), sc, has(4) || has(5) ? "warn" : "");
+  const zm = mcHas(3) || mcHas(5) ? "crit" : worst(sev("tMot", s.tMot), has(6) ? "warn" : "");
+  const zi = has(1) || has(3) || s.mcState === 5 || (s.mcFault & ~((1 << 3) | (1 << 5))) ? "crit" : worst(sev("tInv", s.tInv), has(7) ? "warn" : "");
+  const zc = sev("coolant", s.coolant) || "";
+  $("z-battery").dataset.sev = zb; $("z-motor").dataset.sev = zm; $("z-inverter").dataset.sev = zi; $("z-cooling").dataset.sev = zc;
+  $("kart").dataset.lamp = s.lamp === 1 ? "on" : s.lamp === 2 ? "off" : "auto";
+  const word = z => z === "crit" ? "fault" : z === "warn" ? "warning" : z === "ok" ? "normal" : "no data";
+  $("kart").setAttribute("aria-label", `Kart, top view. Battery ${word(zb)}, motor ${word(zm)}, inverter ${word(zi)}, lamps ${fin(s.lamp) ? LAMPS[s.lamp].toLowerCase() : "unknown"}.`);
+  // part states for the 3D kart and the parts row; temp = 0 at 20 °C, 1 at the critical limit
+  const tf = (k, x) => fin(x) ? (x - 20) / (LIMITS[k][1] - 20) : null;
+  zoneState = { battery: { sev: zb || "none", temp: tf("tBatt", s.tBatt) }, motor: { sev: zm || "none", temp: tf("tMot", s.tMot) },
+    inverter: { sev: zi || "none", temp: tf("tInv", s.tInv) }, brakes: { sev: mcHas(10) ? "warn" : "none" }, tyres: { sev: "none" },
+    headlights: { sev: "none" }, rearlights: { sev: "none" }, driver: { sev: "none" }, cooling: { sev: zc || "none", temp: tf("coolant", s.coolant) }, lamp: s.lamp };
+  window.kartState = zoneState; if (window.kart3d) window.kart3d.update(zoneState);
+  if (partOpen) renderPart();
+  if (window.hudRender) hudRender(s);
+  if (window.mapsTick) mapsTick();
+
+  // Systems tiles
+  setTile("vpack", fmt(s.v, 1), "V");
+  setTile("ipack", fmt(s.i, 1), "A");
+  setTile("cellHi", fmt(s.cellHi, 3), "V", sev("cellHi", s.cellHi));
+  setTile("cellLo", fmt(s.cellLo, 3), "V", sev("cellLo", s.cellLo));
+  for (const k of ["tBatt", "tMot", "tInv", "coolant"]) setTile(k, fin(s[k]) ? fmt(s[k], 0) : k === "coolant" ? "No sensor" : "--", fin(s[k]) ? "°C" : "", sev(k, s[k]));
+  setTile("v12", fmt(s.v12, 2), "V", sev("v12", s.v12));
+  setTile("thr", fmt(s.thr, 0), "%");
+  setTile("mcState", fin(s.mcState) ? (MC_STATE[s.mcState] || "State " + s.mcState) : "--", "", s.mcState === 5 ? "crit" : s.mcState === 4 ? "ok" : "", s.mcState === 5 ? "Fault" : "");
+  setTile("gps", s.fix ? fmt(s.sats, 0) : "No fix", s.fix ? "sats" : "", s.fix ? "ok" : "warn", s.fix ? "" : "Waiting");
+  const inc = fin(s.pitch) && fin(s.roll) ? Math.max(Math.abs(s.pitch), Math.abs(s.roll)) : null, incS = fin(inc) ? (inc > 30 ? "crit" : inc > 20 ? "warn" : "ok") : "";
+  setTile("incline", fin(s.pitch) ? `${fmt(s.pitch, 0)}° / ${fmt(s.roll, 0)}°` : "--", "", incS, incS === "crit" ? "Too steep" : incS === "warn" ? "Steep" : "");
+
+  $("gpsText").textContent = s.fix ? `· ${fmt(s.lat, 5)}, ${fmt(s.lon, 5)}` : "· no GPS fix";
+  $("mapLink").innerHTML = s.fix ? `<a href="https://maps.google.com/?q=${s.lat.toFixed(6)},${s.lon.toFixed(6)}" target="_blank" rel="noopener">Open kart position in Google Maps</a>` : "";
+  $("recCount").textContent = `${rec.length.toLocaleString("en-US")} samples recorded`;
+  syncControls();
+}
+
+function sizeCanvas(c) {
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); return [g, r.width, r.height];
+}
+const visible = c => c.getBoundingClientRect().width > 0;
+function niceMax(x) { const p = Math.pow(10, Math.floor(Math.log10(x))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= x) return m * p; return 10 * p; }
+function drawChart(id, key, color, floorMax, allowNeg) {
+  if (!visible($(id))) return;
+  const [g, w, h] = sizeCanvas($(id)); g.clearRect(0, 0, w, h);
+  const now = Date.now(), pts = hist.filter(s => fin(s[key]));
+  let hi = floorMax, lo = 0;
+  for (const s of pts) { hi = Math.max(hi, s[key]); if (allowNeg) lo = Math.min(lo, s[key]); }
+  hi = niceMax(hi); if (lo < 0) lo = -niceMax(-lo);
+  const L = 34, R = 8, T = 8, B = 18, X = t => L + (w - L - R) * (1 - (now - t) / HIST_MS), Y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo));
+  g.font = "11px " + css("--font"); g.fillStyle = css("--fg2"); g.strokeStyle = css("--sep"); g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.textAlign = "right"; g.fillText(+v.toFixed(1), L - 6, y + 4); }
+  g.textAlign = "left"; g.fillText("-2 min", L, h - 4); g.textAlign = "right"; g.fillText("now", w - R, h - 4);
+  if (pts.length < 2) return;
+  g.beginPath(); pts.forEach((s, j) => j ? g.lineTo(X(s.t), Y(s[key])) : g.moveTo(X(s.t), Y(s[key])));
+  g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = "round"; g.stroke();
+  g.lineTo(X(pts[pts.length - 1].t), Y(Math.max(lo, 0))); g.lineTo(X(pts[0].t), Y(Math.max(lo, 0))); g.closePath();
+  g.globalAlpha = .14; g.fillStyle = color; g.fill(); g.globalAlpha = 1;
+  const e = pts[pts.length - 1]; g.beginPath(); g.arc(X(e.t), Y(e[key]), 4, 0, 7); g.fillStyle = color; g.fill();
+  const hx = chartHover[id]; if (hx == null || hx < L || hx > w - R) return;              // touch readout
+  const t = now - (1 - (hx - L) / (w - L - R)) * HIST_MS; let b = pts[0];
+  for (const p of pts) if (Math.abs(p.t - t) < Math.abs(b.t - t)) b = p;
+  const x = X(b.t); g.strokeStyle = css("--fg3"); g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, h - B); g.stroke();
+  g.beginPath(); g.arc(x, Y(b[key]), 4, 0, 7); g.fillStyle = color; g.fill();
+  const rows = [`${Math.round((now - b.t) / 1000)} s ago`, `${fmt(b[key], key === "kw" ? 1 : 0)} ${key === "kw" ? "kW" : "km/h"}`];
+  g.font = "12px " + css("--font"); const bw = Math.max(...rows.map(r => g.measureText(r).width)) + 16, bx = x + bw + 10 > w ? x - bw - 8 : x + 8;
+  g.fillStyle = css("--card2"); g.beginPath(); g.roundRect(bx, T, bw, 40, 8); g.fill(); g.textAlign = "left";
+  rows.forEach((r, j) => { g.fillStyle = j ? css("--fg") : css("--fg2"); g.fillText(r, bx + 8, T + 18 + j * 16); });
+}
+const chartHover = {};
+for (const id of ["cSpeed", "cPower"]) {
+  const c = $(id), at = e => { const r = c.getBoundingClientRect(); chartHover[id] = e.clientX - r.left; frame(); };
+  c.addEventListener("pointermove", at); c.addEventListener("pointerdown", at);
+  c.addEventListener("pointerleave", () => { chartHover[id] = null; frame(); });
+}
+function frame() { drawChart("cSpeed", "kmh", css("--accent"), 20, false); drawChart("cPower", "kw", css("--cool"), 10, true); }
+setInterval(frame, 500); window.addEventListener("resize", frame);
+
+// connection chip + staleness
+function chip(state, text) { $("chip").dataset.s = state; $("chipText").textContent = text; }
+const SRC_NAME = { ble: "Bluetooth", cloud: "Online", demo: "Demo" };
+setInterval(() => {
+  if (!source) return;
+  const age = Date.now() - lastRx;
+  if (!lastRx) chip("stale", `${SRC_NAME[source]}: waiting`);
+  else if (age > (source === "cloud" ? 5000 : 2500)) chip("stale", `${SRC_NAME[source]}: no data ${Math.round(age / 1000)} s`);
+  else chip("live", `${SRC_NAME[source]} · live`);
+}, 500);
+
+// ---------- tabs + sheet ----------
+function showTab(t) {
+  if (!$("view-" + t)) t = "drive";
+  for (const b of $("menu").querySelectorAll("button")) b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+  for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== "view-" + t;
+  document.body.dataset.tab = t; store.set("tab", t); window.scrollTo(0, 0); frame();
+  if (t === "laps" && window.lapsMapShow) lapsMapShow();
+  if (t === "drive") { if (window.kart3d) kart3d.redraw(); if (window.miniMapShow) miniMapShow(); }
+  if (t === "settings") gfxUi();
+  if (window.tractionShow) tractionShow(t === "traction");
+}
+// menu (top left): Drive, Systems, Laps, Settings
+function setMenu(open) {
+  if (open && $("menu").hidden) sfx.swish();
+  $("menu").hidden = !open; $("menuBtn").setAttribute("aria-expanded", open);
+  if (open) ($("menu").querySelector('[aria-current="page"]') || $("menu").querySelector("button")).focus({ preventScroll: true });
+}
+$("menuBtn").onclick = () => setMenu($("menu").hidden);
+// pages sit one step above Drive: the Back button and the phone's back gesture both return to it
+function goTab(t) {
+  const onPage = history.state && history.state.page;
+  if (t === "drive") { if (onPage) history.back(); else showTab("drive"); return; }
+  if (!onPage) history.pushState({ page: 1 }, "");
+  showTab(t);
+}
+$("backBtn").onclick = () => goTab("drive");
+window.addEventListener("popstate", () => { if (!(history.state && history.state.page) && document.body.dataset.tab !== "drive" && !document.querySelector(".hud.open")) showTab("drive"); });
+$("menu").onclick = e => { const b = e.target.closest("button"); if (b) { goTab(b.dataset.tab); setMenu(false); $("menuBtn").focus({ preventScroll: true }); } };
+$("menu").addEventListener("keydown", e => {
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return; e.preventDefault();
+  const items = [...$("menu").querySelectorAll("button")], i = items.indexOf(document.activeElement);
+  items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+});
+document.addEventListener("pointerdown", e => { if (!$("menu").hidden && !e.target.closest(".menuwrap")) setMenu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("menu").hidden) { setMenu(false); $("menuBtn").focus(); } });
+// one sheet at a time: the data source sheet or a part sheet
+let sheetTimer, openId = null, lastFocus = null;
+function openSheet(id = "sheet") {
+  clearTimeout(sheetTimer);
+  if (openId && openId !== id) $(openId).hidden = true;
+  if (!openId) lastFocus = document.activeElement;
+  openId = id; $("scrim").hidden = false; $(id).hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("sheet-open")));
+  $(id).querySelector(".iconbtn").focus({ preventScroll: true });
+}
+function closeSheet() {
+  if (!openId) return;
+  const id = openId; openId = null;
+  document.body.classList.remove("sheet-open");
+  sheetTimer = setTimeout(() => { $(id).hidden = true; $("scrim").hidden = true; }, 300);
+  if (id === "partSheet") selectPart(null);
+  if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+}
+$("chip").onclick = () => openSheet("sheet"); $("srcRow").onclick = () => openSheet("sheet");
+$("sheetClose").onclick = closeSheet; $("partClose").onclick = closeSheet; $("scrim").onclick = closeSheet;
+
+// ---------- kart parts ----------
+const PARTS = { driver: "Driver", cooling: "Cooling", battery: "Battery", motor: "Motor", inverter: "Motor controller", brakes: "Brakes", tyres: "Tyres", headlights: "Headlights", rearlights: "Rear lights" };
+let partOpen = null, zoneState = {};
+function selectPart(p) {
+  partOpen = p;
+  if (window.kart3d) window.kart3d.select(p);
+}
+function openPart(p) {
+  if (!PARTS[p]) return; selectPart(p); renderPart(); openSheet("partSheet"); }
+// tapping the kart (3D or the flat view) or the minimap opens the full dashboard (hud.js)
+$("kart").addEventListener("click", e => { const z = e.target.closest("[data-part]"); if (z) openPart(z.dataset.part); });   // flat view
+window.addEventListener("kartpart", e => openPart(e.detail));                                                     // 3D view, split apart
+$("miniMap").addEventListener("click", () => window.openMapFull && openMapFull());
+$("miniMap").addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && window.openMapFull) { e.preventDefault(); openMapFull(); } });
+function partInfo(p, s) {
+  const has = b => !!(s.faults & (1 << b)), mc = b => !!(s.mcFault & (1 << b)), u = (x, d, unit) => fin(x) ? `${fmt(x, d)} ${unit}` : "--";
+  const F = list => list.filter(([on]) => on).map(([, t]) => t);
+  switch (p) {
+    case "battery": return { rows: [["Charge", u(s.soc, 0, "%")], ["Pack voltage", u(s.v, 1, "V")], ["Current", u(s.i, 1, "A")], ["Power", u(s.kw, 1, "kW")],
+      ["Highest cell", u(s.cellHi, 3, "V")], ["Lowest cell", u(s.cellLo, 3, "V")], ["Cell spread", fin(s.cellHi) && fin(s.cellLo) ? `${Math.round((s.cellHi - s.cellLo) * 1000)} mV` : "--"],
+      ["Temperature", u(s.tBatt, 0, "°C")], ["12 V battery", u(s.v12, 2, "V")]],
+      faults: F([[has(0), FAULT_TEXT[0]], [has(4), FAULT_TEXT[4]], [has(5), FAULT_TEXT[5]], [has(8), FAULT_TEXT[8]]]) };
+    case "motor": return { rows: [["Speed", u(s.rpm, 0, "rpm")], ["Road speed", u(spd(s.kmh), 0, spdUnit())], ["Temperature", u(s.tMot, 0, "°C")], ["Throttle", u(s.thr, 0, "%")]],
+      faults: F([[mc(3), "Motor overtemperature"], [mc(5), "Hall sensor fault"], [has(6), FAULT_TEXT[6]]]) };
+    case "inverter": return { rows: [["State", fin(s.mcState) ? (MC_STATE[s.mcState] || "State " + s.mcState) : "Not reported yet"], ["Temperature", u(s.tInv, 0, "°C")],
+      ["Coolant", fin(s.coolant) ? u(s.coolant, 0, "°C") : "No sensor"], ["DC current", u(s.i, 1, "A")]],
+      faults: F([[has(1), FAULT_TEXT[1]], [has(3), FAULT_TEXT[3]], [has(7), FAULT_TEXT[7]]]).concat(MC_FAULT.filter((t, b) => b !== 3 && b !== 5 && b !== 10 && mc(b))) };
+    case "brakes": return { rows: [], faults: F([[mc(10), "Brake and throttle pressed together"]]),
+      note: "The kart has no brake pressure or temperature sensor yet, so there is no live brake data. The motor controller still reports brake and throttle pressed together." };
+    case "tyres": return { rows: [["Road speed", u(spd(s.kmh), 0, spdUnit())], ["Pitch / roll", fin(s.pitch) ? `${fmt(s.pitch, 0)}° / ${fmt(s.roll, 0)}°` : "--"]], faults: [],
+      note: "No tyre pressure or temperature sensors on the kart. Speed and incline are shown for reference." };
+    case "driver": return { rows: [["Drive mode", fin(s.mode) ? MODES[s.mode] : "--"], ["Speed", u(spd(s.kmh), 0, spdUnit())], ["Throttle", u(s.thr, 0, "%")],
+      ["Current lap", lapStart ? mmss(Date.now() - lapStart) : "Not started"], ["Controls", $("pinState") ? $("pinState").textContent : "--"]], faults: [],
+      note: "Tap the kart (when it is not split) for the full driver's dashboard." };
+    case "cooling": return { rows: [["Coolant", fin(s.coolant) ? u(s.coolant, 0, "°C") : "No sensor yet"], ["Motor", u(s.tMot, 0, "°C")],
+      ["Motor controller", u(s.tInv, 0, "°C")], ["Fan and pump", "Not reported yet"]], faults: F([[has(6), FAULT_TEXT[6]], [has(7), FAULT_TEXT[7]]]),
+      note: "Radiator with an electric fan and a pump at the back of the kart, cooling the motor and the motor controller. The kart does not send fan or pump status yet." };
+    case "headlights": return { rows: [["Headlamp setting", fin(s.lamp) ? LAMPS[s.lamp] : "--"]], faults: [],
+      note: "This is the setting the app sent to the kart (Auto, On or Off), not a measured lamp state. Change it with Lamps on the Drive screen." };
+    case "rearlights": return { rows: [["Brake light", "Not reported yet"], ["Regen braking", fin(s.i) && s.i < 0 ? `${fmt(-s.i, 0)} A` : "0 A"],
+      ["Lamp setting", fin(s.lamp) ? LAMPS[s.lamp] : "--"]], faults: [],
+      note: "The kart does not send its rear or brake light state yet. A spare bit in the auxFlags field of the K1 line could carry it." };
+  }
+}
+function renderPart() {
+  const p = partOpen; if (!p) return;
+  const s = last || {}, info = partInfo(p, s), z = zoneState[p] || { sev: "none" };
+  $("partTitle").textContent = PARTS[p];
+  const st = $("partStatus"); st.dataset.sev = z.sev;
+  $("partStatusIco").setAttribute("href", z.sev === "crit" ? "#i-stop" : z.sev === "warn" ? "#i-warn" : "#i-ok");
+  $("partStatusText").textContent = !last ? "No data yet" : z.sev === "crit" ? "Fault" : z.sev === "warn" ? "Needs attention"
+    : z.sev === "ok" ? "Normal" : (p === "brakes" || p === "tyres" || p === "rearlights" || (p === "cooling" && !fin(s.coolant))) ? "No sensor" : "Live";
+  $("partRows").innerHTML = info.rows.map(([k, v]) => `<div class="rowi"><span>${k}</span><span class="num">${v}</span></div>`).join("");
+  $("partRows").hidden = !info.rows.length;
+  $("partFaults").innerHTML = info.faults.map(t => `<li><svg class="ico" aria-hidden="true"><use href="#i-warn"/></svg>${t}</li>`).join("");
+  $("partNote").textContent = info.note || ""; $("partNote").hidden = !info.note;
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeSheet(); });
+for (const id of ["btnBle", "btnCloud", "btnDemo", "btnStop"]) $(id).addEventListener("click", closeSheet);
+
+// ---------- sources ----------
+let stopFn = null, bleRx = null, authed = false;
+function setSource(name, stop) {
+  if (stopFn) stopFn();
+  if (source === "demo" && name !== "demo") { hist = []; track = []; rec = []; lapTrack = []; lastFix = null; }   // never mix demo data into a real session
+  stopFn = stop; source = name; lastRx = 0; authed = false;
+  $("btnStop").hidden = !name; $("btnDemo").setAttribute("aria-pressed", name === "demo");
+  $("srcVal").textContent = name ? SRC_NAME[name] : "None";
+  if (!name) chip("idle", "Not connected");
+  syncControls();
+}
+$("btnStop").onclick = () => setSource(null, null);
+
+// Bluetooth (Web Bluetooth: Chrome/Edge on Android, Windows, macOS, ChromeOS; on iPhone use the Bluefy browser)
+let lineBuf = "";
+$("btnBle").onclick = async () => {
+  if (!navigator.bluetooth) { toast("This browser has no Bluetooth. Use Chrome on Android or a laptop, or Bluefy on iPhone."); return; }
+  try {
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Crosskart" }], optionalServices: [NUS] });
+    chip("stale", "Bluetooth: connecting");
+    const srv = await dev.gatt.connect(), svc = await srv.getPrimaryService(NUS);
+    const tx = await svc.getCharacteristic(NUS_TX); bleRx = await svc.getCharacteristic(NUS_RX);
+    const dec = new TextDecoder();
+    const onNote = e => {
+      lineBuf += dec.decode(e.target.value);
+      let n; while ((n = lineBuf.indexOf("\n")) >= 0) { const line = lineBuf.slice(0, n).trim(); lineBuf = lineBuf.slice(n + 1); handleBleLine(line); }
+      if (lineBuf.length > 600) lineBuf = "";
+    };
+    tx.addEventListener("characteristicvaluechanged", onNote);
+    await tx.startNotifications();
+    const onGone = () => { if (source === "ble") { chip("error", "Bluetooth: kart disconnected"); bleRx = null; authed = false; syncControls(); toast("Kart disconnected. Tap the status to reconnect."); } };
+    dev.addEventListener("gattserverdisconnected", onGone);
+    setSource("ble", () => { dev.removeEventListener("gattserverdisconnected", onGone); try { dev.gatt.disconnect(); } catch (e) {} bleRx = null; });
+    wakeLock();
+    const pin = $("pin").value.trim();
+    if (pin) send(`AUTH,${pin}`); else toast("Connected. Enter the control PIN in Settings to use the controls.");
+  } catch (e) { if (e.name !== "NotFoundError") { chip("error", "Bluetooth failed"); toast("Bluetooth: " + e.message); } }
+};
+function handleBleLine(line) {
+  if (line.startsWith("K1,")) { const s = fromBleLine(line); if (s) onSample(s); return; }
+  if (line === "OK,AUTH") { authed = true; syncControls(); toast("Controls unlocked"); return; }
+  if (line === "ERR,PIN") { authed = false; syncControls(); toast("Wrong control PIN"); return; }
+  if (line === "ERR,MOVING") { toast("Stop the kart before changing drive mode"); return; }
+  if (line === "ERR,AUTH") { toast("Enter the control PIN in Settings first"); return; }
+  // the kart answers with the number (OK,MODE,1): show its name
+  const named = (list, v) => /^[0-9]$/.test(v) && list[+v] ? list[+v] : v;
+  if (line.startsWith("OK,MODE,")) { buzz([18, 40, 18]); sfx.mode(+line.slice(8)); return; }   // no pop-up: the colours already show the mode
+  if (line.startsWith("OK,LAMP,")) { toast("Headlamps: " + named(LAMPS, line.slice(8))); return; }
+  if (line.startsWith("OK,")) toast("Kart confirmed " + line.slice(3).replace(",", " "));
+}
+async function send(cmd) {
+  if (source === "demo") return demoCmd(cmd);
+  if (!bleRx) return;
+  try { const b = new TextEncoder().encode(cmd + "\n"); await (bleRx.writeValueWithResponse ? bleRx.writeValueWithResponse(b) : bleRx.writeValue(b)); }
+  catch (e) { toast("Send failed: " + e.message); }
+}
+$("pin").addEventListener("change", () => { store.set("pin", $("pin").value.trim()); if (source === "ble" && $("pin").value.trim()) send(`AUTH,${$("pin").value.trim()}`); if (source === "demo") authed = true; syncControls(); });
+$("packAh").addEventListener("change", () => { const v = parseFloat($("packAh").value); store.set("packAh", v > 0 ? String(v) : ""); if (last) render(last); });
+
+// Online: Firebase Realtime Database REST streaming (no SDK, free Spark plan)
+$("btnCloud").onclick = () => {
+  let base = $("fbUrl").value.trim().replace(/\/+$/, "");
+  if (!/^https:\/\/.+/.test(base)) { showTab("settings"); $("fbUrl").focus(); toast("Enter the Firebase database URL first"); return; }
+  store.set("fbUrl", base);
+  let es;
+  try { es = new EventSource(base + "/kart/live.json"); } catch (e) { toast("Could not open the online stream: " + e.message); return; }
+  const take = e => { try { const m = JSON.parse(e.data); if (m && m.path === "/" && m.data) { const s = fromCloud(m.data); if (s) onSample(s); } } catch (err) {} };
+  es.addEventListener("put", take); es.addEventListener("patch", take);
+  es.addEventListener("cancel", () => { chip("error", "Online: access denied"); });
+  es.onerror = () => { if (source === "cloud") chip("error", "Online: reconnecting"); };
+  setSource("cloud", () => es.close());
+  chip("stale", "Online: connecting");
+  wakeLock();
+};
+
+// Demo: a fake kart lapping an oval, so the app can be tried without hardware
+let demo = { mode: 0, lamp: 0 };
+function demoCmd(cmd) {
+  const [c, v] = cmd.split(",");
+  setTimeout(() => {
+    if (c === "MODE") { demo.mode = +v; handleBleLine("OK,MODE," + v); }                         // demo: any time (not a real kart); answers like the firmware
+    if (c === "LAMP") { demo.lamp = +v; handleBleLine("OK,LAMP," + v); }
+  }, 150);
+}
+$("btnDemo").onclick = () => {
+  if (source === "demo") return setSource(null, null);
+  const t0 = Date.now(); let soc = 82, tm = 48, ti = 38, tb = 30;
+  const id = setInterval(() => {
+    const t = (Date.now() - t0) / 1000;
+    const stopped = (t % 75) > 62;                    // stops in the pits every lap so the mode can be changed
+    const cap = [40, 80, 125][demo.mode];
+    const kmh = stopped ? 0 : Math.max(0, 32 + 18 * Math.sin(t / 4) + 6 * Math.sin(t / 1.3)) * (0.75 + demo.mode * 0.15);
+    const iA = stopped ? 1.5 : Math.min(cap, Math.max(-5, 8 + 0.9 * kmh + 22 * Math.cos(t / 4)));
+    const v = 352 - iA * 0.08 + soc * 0.1 - 8;
+    soc = Math.max(5, soc - iA * 0.2 / 3600 / 50 * 100);
+    tm += (40 + iA * 0.7 - tm) * 0.002; ti += (30 + iA * 0.35 - ti) * 0.003; tb += (28 + iA * 0.05 - tb) * 0.0005;
+    const ang = t / 75 * 2 * Math.PI;
+    const s = { kmh, rpm: kmh / 3.6 / 0.3 * 10.5 * 60 / (2 * Math.PI), soc, v, i: iA, kw: v * iA / 1000, cellHi: v / 110 + 0.012, cellLo: v / 110 - 0.01,
+      tBatt: tb, tMot: tm, tInv: ti, coolant: ti - 4, v12: 13.6, mcState: stopped ? 3 : 4, mcFault: 0,
+      faults: soc < 20 ? 1 << 5 : 0, lat: 34.0698 + 0.0011 * Math.sin(ang), lon: 72.6444 + 0.0019 * Math.cos(ang), sats: 9, fix: true,
+      pitch: 3 * Math.sin(t / 3), roll: 6 * Math.sin(t / 2.1), auxFlags: 0, mode: demo.mode, lamp: demo.lamp, thr: stopped ? 0 : Math.min(100, iA / cap * 100) };
+    onSample(s);
+  }, 200);
+  setSource("demo", () => clearInterval(id));
+  authed = true; syncControls();
+};
+
+// ---------- controls ----------
+// the real kart changes mode only when stopped (its firmware refuses otherwise); the demo allows it any time
+const kartMoving = () => source !== "demo" && !!last && ((fin(last.kmh) && last.kmh > 2) || (fin(last.rpm) && Math.abs(last.rpm) > 100));
+function syncControls() {
+  const live = (source === "ble" && bleRx) || source === "demo";
+  const ok = live && authed;
+  const moving = kartMoving();
+  $("pinState").textContent = !live ? "Not connected" : ok ? (source === "demo" ? "Unlocked (demo)" : "Unlocked") : "Locked: check the PIN";
+  $("ctlState").textContent = !live ? "Connect by Bluetooth to use the controls" : !ok ? "Enter the control PIN in Settings"
+    : moving ? "Stop the kart to change mode" : source === "demo" ? "Demo, not a real kart" : "Controls unlocked";
+  for (const [segId, key] of [["segMode", "mode"], ["segLamp", "lamp"]])
+    for (const b of $(segId).querySelectorAll("button")) { b.disabled = !ok || (key === "mode" && moving); b.setAttribute("aria-pressed", last && last[key] === +b.dataset.v ? "true" : "false"); }
+}
+$("segMode").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) send(`MODE,${b.dataset.v}`); };
+// tap the mode on the speed dial or the dashboard: Eco -> Drive -> Sport -> Eco
+function cycleMode() {
+  const live = (source === "ble" && bleRx) || source === "demo";
+  if (!live) return toast("Connect to the kart to change the drive mode");
+  if (!authed) return toast("Enter the control PIN in Settings first");
+  if (kartMoving()) return toast("Stop the kart to change mode");
+  const cur = last && fin(last.mode) ? last.mode : 1;
+  send(`MODE,${(cur + 1) % 3}`);
+}
+$("modeTxt").onclick = cycleMode;
+$("segLamp").onclick = e => { const b = e.target.closest("button"); if (b && !b.disabled) send(`LAMP,${b.dataset.v}`); };
+
+// ---------- laps + session ----------
+let lapStart = 0, best = Infinity, lastLapMs = 0;
+const mmss = ms => { const s = ms / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`; };
+function lapUi() {
+  const p = $("lapPill"); if (!p) return;                           // lap timing lives on the driver's dashboard
+  if (!lapStart) { p.className = "lappill glass idle";
+    p.innerHTML = '<button class="start" type="button" data-act="lap"><span class="pbtn"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg></span>Start lap</button>'; return; }
+  p.className = "lappill glass";
+  p.innerHTML = `<div><div class="t num" id="lapNow">${mmss(Date.now() - lapStart)}</div><div class="sub num">Lap ${lapNo}${best < Infinity ? " · Best " + mmss(best) : ""}</div></div>
+    <button class="pbtn" type="button" data-act="lap" aria-label="Mark lap"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg></button>
+    <button class="pbtn stop" type="button" data-act="stop" aria-label="Stop lap timing"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>`;
+}
+function markLap() {
+  const now = Date.now();
+  if (lapStart) { lastLapMs = now - lapStart; best = Math.min(best, lastLapMs); $("lastLap").textContent = mmss(lastLapMs); $("bestLap").textContent = mmss(best); }
+  lapStart = now; lapNo++; $("lapCount").textContent = Math.max(0, lapNo - 1);
+  lapTrack = lastFix ? [lastFix] : [];                                     // new lap: the map line starts over
+  toast(lapNo === 1 ? "Lap timer started" : `Lap ${lapNo - 1} recorded`); lapUi(); if (window.mapsTick) mapsTick();
+}
+// one button: the first press starts a lap, the next press stops it and records the time
+function lapToggle() {
+  if (!lapStart) { lapStart = Date.now(); lapNo++; lapTrack = lastFix ? [lastFix] : []; toast("Lap started"); sfx.lapStart(); buzz(30); }
+  else {
+    lastLapMs = Date.now() - lapStart; best = Math.min(best, lastLapMs); lapStart = 0;
+    $("lastLap").textContent = mmss(lastLapMs); $("bestLap").textContent = mmss(best); $("lapCount").textContent = lapNo;
+    toast(`Lap ${lapNo}: ${mmss(lastLapMs)}`); sfx.lapStop(); buzz([30, 60, 30]);
+  }
+  $("btnLap").lastChild.textContent = lapStart ? "Stop lap" : "Start lap";
+  lapUi(); if (window.mapsTick) mapsTick();
+}
+function stopLaps() { lapStart = 0; lapTrack = []; lapUi(); toast("Lap timing stopped"); if (window.mapsTick) mapsTick(); }
+if ($("lapPill")) $("lapPill").onclick = e => { const b = e.target.closest("button"); if (!b) return; b.dataset.act === "stop" ? stopLaps() : markLap(); };
+$("btnLap").onclick = lapToggle;
+setInterval(() => { const el = $("lapNow"); if (lapStart && el) el.textContent = mmss(Date.now() - lapStart); }, 100);
+const COLS = ["t", "lap", "kmh", "rpm", "soc", "v", "i", "kw", "cellHi", "cellLo", "tBatt", "tMot", "tInv", "coolant", "v12", "thr", "mcState", "mcFault", "faults", "lat", "lon", "sats", "fix", "pitch", "roll", "mode", "lamp"];
+$("btnCsv").onclick = () => {
+  if (!rec.length) return toast("Nothing recorded yet");
+  const rows = [COLS.join(",")].concat(rec.map(s => COLS.map(k => k === "t" ? new Date(s.t).toISOString() : s[k] ?? "").join(",")));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
+  a.download = `volta-traction_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$("btnClear").onclick = () => {
+  if (rec.length && !confirm(`Clear ${rec.length.toLocaleString("en-US")} recorded samples and lap times? Download the CSV first if you need them.`)) return;
+  rec = []; hist = []; track = []; lapTrack = []; lapNo = 0; lapStart = 0; best = Infinity; lastLapMs = 0;
+  for (const id of ["lastLap", "bestLap"]) $(id).textContent = "--"; $("lapCount").textContent = "0";
+  $("recCount").textContent = "0 samples recorded"; lapUi(); frame();
+};
+
+// ---------- install (Android Chrome offers it; iPhone uses Share > Add to Home Screen) ----------
+let installEvt = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; $("installBox").hidden = false; });
+$("btnInstall").onclick = async () => { if (!installEvt) return; installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === "accepted") $("installBox").hidden = true; installEvt = null; };
+window.addEventListener("appinstalled", () => { $("installBox").hidden = true; toast("Installed"); });
+
+// ---------- misc ----------
+let wakeSentinel = null;
+async function wakeLock() {
+  try { if (optOn("awake") && navigator.wakeLock && document.visibilityState === "visible" && !wakeSentinel) {
+    wakeSentinel = await navigator.wakeLock.request("screen"); wakeSentinel.addEventListener("release", () => { wakeSentinel = null; }); } } catch (e) {}
+}
+document.addEventListener("visibilitychange", wakeLock);
+wakeLock();
+$("fbUrl").value = store.get("fbUrl", ""); $("pin").value = store.get("pin", ""); $("packAh").value = store.get("packAh", "");
+// graphics quality (read by kart3d.js when the page loads)
+const LEVEL_NAME = { high: "High", balanced: "Balanced", smooth: "Smooth", off: "Off" };
+function gfxUi() {
+  const now = store.get("gfx", store.get("kart3d", "") === "off" ? "off" : "auto");
+  for (const b of $("gfxGroup").querySelectorAll("button")) b.setAttribute("aria-checked", b.dataset.v === now);
+  $("gfxAutoNow").textContent = now === "auto" && window.kart3dLevel ? `Now ${LEVEL_NAME[window.kart3dLevel]}` : "";
+}
+$("gfxGroup").onclick = e => {
+  const b = e.target.closest("button"); if (!b || b.getAttribute("aria-checked") === "true") return;
+  store.set("gfx", b.dataset.v); store.set("kart3d", ""); gfxUi(); toast("Applying graphics setting…"); setTimeout(() => location.reload(), 500);
+};
+// kart paint (read by kart3d.js when the page loads)
+function paintUi() { const now = store.get("paint", "app"); for (const b of $("paintGroup").querySelectorAll("button")) b.setAttribute("aria-checked", b.dataset.v === now); }
+$("paintGroup").onclick = e => {
+  const b = e.target.closest("button"); if (!b || b.getAttribute("aria-checked") === "true") return;
+  store.set("paint", b.dataset.v); paintUi(); toast("Applying paint…"); setTimeout(() => location.reload(), 500);
+};
+paintUi();
+// launch screen: shows while the 3D kart loads (the bar is real download progress), then fades into the app by itself
+const bootT0 = performance.now(); let bootReady = false;
+// a reload in the same session (an update arriving, or a Graphics / Paint change) shows the launch screen already drawn and
+// leaves as soon as the kart is ready, so the driver sees one loading screen, not the intro twice
+let bootQuick = false;
+try { bootQuick = sessionStorage.getItem("tc.voltaBooted") === "1"; sessionStorage.setItem("tc.voltaBooted", "1"); } catch (e) {}
+if (bootQuick) $("boot").classList.add("quick");
+const bootProgress = f => { $("bootBar").style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; };
+function bootDone() {
+  if (bootReady) return; bootReady = true; bootProgress(1);
+  setTimeout(() => { $("boot").classList.add("out"); setTimeout(() => $("boot").remove(), 600); }, bootQuick ? 0 : Math.max(0, 2300 - (performance.now() - bootT0)));
+}
+window.addEventListener("kartprogress", e => bootProgress(e.detail));
+window.addEventListener("kartready", bootDone);
+setTimeout(bootDone, 9000);                                                  // never keep the driver waiting longer than this
+// display and sound settings
+function feelUi() {
+  for (const b of $("segUnits").querySelectorAll("button")) b.setAttribute("aria-pressed", (b.dataset.v === "mph") === unitMph);
+  document.querySelectorAll("[data-unit=speed]").forEach(e => { e.textContent = spdUnit(); });
+  const sens = store.get("sens", "medium"); for (const b of $("segSens").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.v === sens);
+  $("optAwake").checked = optOn("awake"); $("optBuzz").checked = optOn("buzz");
+}
+$("segUnits").onclick = e => { const b = e.target.closest("button"); if (!b) return; unitMph = b.dataset.v === "mph"; store.set("units", b.dataset.v); feelUi(); if (last) render(last); };
+$("optAwake").onchange = e => { store.set("awake", e.target.checked ? "on" : "off"); if (e.target.checked) wakeLock(); else if (wakeSentinel) { wakeSentinel.release().catch(() => {}); wakeSentinel = null; } };
+$("optBuzz").onchange = e => { store.set("buzz", e.target.checked ? "on" : "off"); buzz(40); };
+$("segSens").onclick = e => { const b = e.target.closest("button"); if (!b) return; store.set("sens", b.dataset.v); if (window.kart3d && kart3d.sensitivity) kart3d.sensitivity(b.dataset.v); feelUi(); };
+$("btnReset").onclick = () => $("btnClear").click();
+feelUi();
+// once the kart is on screen, let the offline cache keep the model files (it reuses the copy just downloaded: no second download)
+window.addEventListener("kartready", () => { try { navigator.serviceWorker && navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage("cache-models")); } catch (e) {} });
+// clock and date: full screen hides the phone's own status bar
+function tickClock() {
+  const d = new Date();
+  $("clock").textContent = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  $("dateTxt").textContent = d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+}
+tickClock(); setInterval(tickClock, 10000);
+// phones stay full screen: the installed app opens that way; in a browser tab the first tap enters it (browsers need a tap)
+// phones: full screen and locked sideways. Browsers allow the lock only in full screen or an installed app (Chrome on Android);
+// where it cannot lock (iPhone), a "turn your phone" cover asks for landscape instead.
+const wantFull = matchMedia("(pointer: coarse)").matches;
+const lockLandscape = () => { try { screen.orientation.lock("landscape").catch(() => {}); } catch (e) {} };
+document.addEventListener("click", () => {
+  if (wantFull && document.fullscreenEnabled && !document.fullscreenElement && !matchMedia("(display-mode: fullscreen)").matches)
+    document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(lockLandscape).catch(() => {});
+}, true);
+if (wantFull) lockLandscape();                                              // installed app: works straight away
+// dials
+buildDial("speedDial", { min: 0, max: RPM_MAX, major: 2000, minor: 1000, label: v => v / 1000, red: RPM_RED });
+buildDial("socDial", { min: 0, max: 100, major: 20, minor: 10, low: 10 });
+buildDial("kwDial", { min: KWD[0], max: KWD[1], major: 20, minor: 10, zero: 0 });
+// offline support; a new version is fetched on every open (never a stale sw.js), and the page reloads once when it takes over,
+// only in the first 30 s after opening so a live Bluetooth session is never cut by an update
+try {
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    const hadSw = !!navigator.serviceWorker.controller, opened = Date.now(); let reloaded = false;
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadSw && !reloaded && Date.now() - opened < 30000) { reloaded = true; location.reload(); } });
+  }
+} catch (e) {}
+showTab(store.get("tab", "drive")); syncControls(); lapUi();
+// opened by double-clicking the file: browsers block the 3D model and offline mode there, so say how to open it properly
+if (location.protocol === "file:") setTimeout(() => toast("3D kart needs a web server: use Live Server on index.html, or the GitHub Pages link"), 800);
+// open with the demo running so the screen shows what the app does
+$("btnDemo").click();
+</script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="hud.js"></script>
+<script src="traction-sim.js"></script>
+<script src="traction.js"></script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+<script type="module" src="kart3d.js"></script>

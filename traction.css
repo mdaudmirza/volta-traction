@@ -1,0 +1,115 @@
+/* Traction page. Everything uses the app's own colours (dark and light). */
+#view-traction { container-type: inline-size; }
+#view-traction h4, .tr-present h4 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+#view-traction p { margin: 6px 0; max-width: 78ch; }
+#view-traction .card { margin-top: 10px; }
+#view-traction .sub2 { font-size: 13px; color: var(--fg2); }
+#view-traction sub, .tr-present sub { font-size: .72em; line-height: 0; }
+#view-traction .tr-bar { position: sticky; top: calc(62px + env(safe-area-inset-top, 0px)); z-index: 12; display: flex; gap: 8px; align-items: center; padding: 4px 0; margin: -20px 0 0; background: var(--bg); }
+#view-traction .tr-tabs { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; grid-auto-columns: minmax(max-content, 1fr); }
+#view-traction .tr-tabs button, #view-traction .tr-stages button { padding: 0 10px; }
+#view-traction .tr-vw { flex: none; width: 104px; }
+#view-traction .tr-pres { min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 14px; flex: none; }
+#view-traction .tr-stages { margin-top: 4px; }
+#view-traction [data-s="ok"] { color: var(--ok); } #view-traction [data-s="warn"] { color: var(--warn); } #view-traction [data-s="crit"] { color: var(--crit); font-weight: 650; }
+
+/* the two karts, the numbers and the controls */
+#view-traction .tr-top { display: grid; grid-template-columns: minmax(0, 1fr) 262px; gap: 10px; margin-top: 6px; }
+.tr-view { position: relative; height: clamp(148px, 38vh, 430px); min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tr-view .tr-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tr-view[data-load]::after { content: attr(data-load); position: absolute; right: 10px; bottom: 34px; font-size: 12px; color: #fff; background: rgba(0,0,0,.5); padding: 3px 9px; border-radius: 99px; }
+.tr-hud { position: relative; z-index: 2; border-radius: 12px; pointer-events: none; color: #fff; overflow: hidden; box-shadow: 0 0 0 7px var(--bg); text-shadow: 0 1px 3px rgba(0,0,0,.85); font-size: 13px; }
+.tr-hud.full { grid-column: 1 / -1; }
+.tr-hud .hd { position: absolute; left: 9px; right: 9px; top: 7px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.tr-hud .lamp { padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; background: rgba(0,0,0,.5); color: #b7bbc1; text-shadow: none; }
+.tr-hud .lamp[data-on="1"] { background: #ff8a1f; color: #000; box-shadow: 0 0 14px #ff8a1f; }
+.tr-hud .surf { position: absolute; left: 9px; top: 29px; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.5); text-shadow: none; }
+.tr-hud .surf[data-r="2"] { background: #245a82; } .tr-hud .surf[data-r="3"] { background: #eef3f8; color: #14202a; } .tr-hud .surf[data-r="4"] { background: #9adcff; color: #07202e; }
+.tr-hud .ft { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 9px 5px; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: baseline; background: linear-gradient(transparent, rgba(0,0,0,.62)); font-size: 12px; }
+.tr-hud .sp b { font: 700 19px "Chakra Petch", var(--font); }
+.tr-hud .sl { font-weight: 600; } .tr-hud .sl[data-s="warn"] { color: #ffd60a; } .tr-hud .sl[data-s="crit"] { color: #ff6a5e; } .tr-hud .sl[data-s="ok"] { color: #fff; }
+.tr-cam { position: absolute; z-index: 4; right: 8px; top: 34px; display: flex; flex-direction: column; gap: 3px; }
+.tr-cam button { min-width: 52px; height: 24px; padding: 0 7px; border: 0; border-radius: 99px; background: rgba(0,0,0,.45); color: #dfe2e6; font-size: 12px; position: relative; }
+.tr-cam button::after { content: ""; position: absolute; inset: -2px -8px; }
+.tr-cam button[aria-pressed="true"] { background: #ff8a1f; color: #000; font-weight: 650; }
+.tr-busy { position: absolute; z-index: 5; inset: 0; display: grid; place-items: center; border-radius: 12px; background: rgba(10,11,13,.72); color: #fff; font-weight: 600; }
+#view-traction .tr-num { align-self: stretch; width: 100%; background: var(--card); border-radius: 14px; border-spacing: 0; font-size: 13px; padding: 2px 8px; }
+#view-traction .tr-num th, #view-traction .tr-num td { text-align: right; padding: 1px 0 1px 6px; font-weight: 600; white-space: nowrap; }
+#view-traction .tr-num tbody th { text-align: left; font-weight: 500; color: var(--fg2); padding-left: 0; white-space: normal; line-height: 1.1; } #view-traction .tr-num small { font-size: 11px; } #view-traction .tr-num thead th { color: var(--fg2); font-size: 12px; }
+#view-traction .tr-ctl { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+#view-traction .tr-ctl .btn { min-height: 38px; padding: 0 13px; flex: none; } #view-traction .tr-re { font-size: 20px; }
+#view-traction .tr-slide { flex: 1; position: relative; min-width: 90px; height: 36px; display: grid; align-items: center; }
+#view-traction input[type=range] { width: 100%; height: 36px; margin: 0; accent-color: var(--accent); }
+#view-traction .marks { position: absolute; left: 8px; right: 8px; top: 3px; height: 7px; pointer-events: none; } #view-traction .marks i { position: absolute; width: 2px; height: 7px; margin-left: -1px; background: var(--fg2); border-radius: 1px; }
+#view-traction .tm { min-width: 52px; text-align: right; font-weight: 600; }
+#view-traction .tr-ctl .sp { width: 176px; flex: none; }
+#view-traction .tr-sel { height: 38px; border: 0; border-radius: 10px; padding: 0 8px; background: var(--card2); color: var(--fg); font: 500 14px var(--font); max-width: 178px; }
+#view-traction .tr-ev { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } #view-traction .tr-ev button { min-height: 36px; padding: 0 11px; border: 0; border-radius: 99px; background: var(--card); font-size: 13px; } #view-traction .tr-ev b { color: var(--accent); }
+#view-traction .tr-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; } #view-traction .tr-row .seg button { padding: 0 12px; }
+.tr-note { border-left: 3px solid var(--cool); }
+
+/* charts */
+#view-traction .tr-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } #view-traction .tr-charts .card { margin: 0; } #view-traction .tr-charts.two { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+#view-traction .tr-chart, #view-traction .tr-scope { padding: 10px 12px; } #view-traction .tr-scope { grid-column: 1 / -1; } #view-traction .tr-charts { grid-auto-flow: dense; }
+#view-traction .lbl .ct { color: var(--fg); } #view-traction .src { font-size: 11px; white-space: nowrap; }
+#view-traction .cw { position: relative; overflow: hidden; margin-top: 4px; } #view-traction .cw canvas { height: 158px; touch-action: pan-y; cursor: crosshair; } #view-traction .tr-scope .cw canvas { height: 230px; } #view-traction .tr-scope .tr-row { margin: 8px 0 4px; }
+#view-traction .cur { position: absolute; left: 0; top: 4px; bottom: 16px; width: 1.5px; margin-left: -.75px; background: var(--fg); pointer-events: none; }
+#view-traction .dotm { position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); }
+#view-traction .leg { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--fg2); margin-top: 4px; } #view-traction .leg i { display: inline-block; width: 14px; height: 0; border-top: 3px solid var(--c); vertical-align: middle; margin-right: 5px; } #view-traction .leg i.dash { border-top-style: dashed; border-top-width: 2px; } #view-traction .leg b { color: var(--fg); } #view-traction .leg em { font-style: normal; margin-left: auto; }
+#view-traction .tr-scroll { overflow-x: auto; } #view-traction .tr-res table { width: 100%; border-collapse: collapse; font-size: 13px; } #view-traction .tr-res th, #view-traction .tr-res td { padding: 5px 8px; text-align: right; white-space: nowrap; } #view-traction .tr-res th { color: var(--fg2); font-weight: 500; } #view-traction .tr-res :is(th, td):nth-child(-n+2) { text-align: left; } #view-traction tr.first td { border-top: 1px solid var(--sep); }
+
+/* turning, free drive, forces, safety, project */
+#view-traction .tr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #view-traction .tr-acker { height: 300px; } #view-traction .tr-fbd { height: 170px; } #view-traction .tr-mu { height: 260px; } #view-traction .tr-supc { height: 170px; margin-top: 8px; }
+#view-traction .tr-in { display: grid; grid-template-columns: 1fr auto; font-size: 14px; color: var(--fg2); } #view-traction .tr-in b { color: var(--fg); } #view-traction .tr-in input { grid-column: 1 / -1; }
+#view-traction .tr-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 14px; margin-top: 8px; } #view-traction .tr-kv span { display: block; font-size: 13px; color: var(--fg2); } #view-traction .tr-kv b { font-size: 18px; }
+#view-traction .tr-eq, .tr-present .tr-eq { font-size: 16px; padding: 10px 12px; border-radius: 10px; background: var(--fill); max-width: none; }
+#view-traction .tr-free .solo, .tr-free .solo { grid-template-columns: 1fr; margin-top: 6px; height: clamp(178px, 52vh, 560px); }
+#view-traction .tr-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 6px; } #view-traction .tr-pads input { height: 44px; touch-action: none; }
+#view-traction .tr-freeset { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px 14px; } #view-traction .tr-freeset .btns { grid-column: 1 / -1; margin: 0; } #view-traction .tr-lab > span { display: block; font-size: 13px; color: var(--fg2); margin-bottom: 4px; }
+#view-traction .tr-pre { margin: 6px 0 0; }
+#view-traction .tr-bars > div { display: grid; grid-template-columns: 92px 1fr 66px; gap: 8px; align-items: center; margin: 7px 0; font-size: 14px; } #view-traction .tr-bars i { height: 16px; border-radius: 5px; background: var(--fill); overflow: hidden; } #view-traction .tr-bars s { display: block; height: 100%; } #view-traction .tr-bars b { text-align: right; }
+#view-traction .tr-sw { padding: 4px 0; } #view-traction .tr-steps { padding: 0; margin: 10px 0; list-style: none; min-height: 104px; font-size: 14px; } #view-traction .tr-steps li { padding: 2px 0; } #view-traction .tr-steps .end { font-size: 18px; font-weight: 700; }
+#view-traction .tr-cp { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } #view-traction .tr-cp button { border: 0; border-radius: 12px; background: var(--fill); padding: 8px 4px; display: grid; justify-items: center; align-content: start; } #view-traction .tr-cp b { font-size: 18px; } #view-traction .tr-cp small { font-size: 12px; color: var(--fg2); } #view-traction .tr-cp button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+#view-traction .tr-lim td { padding: 5px 24px 5px 0; } #view-traction .tr-lim td:first-child { color: var(--fg2); }
+#view-traction .tr-req button { display: flex; width: 100%; gap: 12px; align-items: center; justify-content: space-between; min-height: 42px; border: 0; border-top: 1px solid var(--sep); background: transparent; text-align: left; padding: 4px 0; } #view-traction .tr-req b { color: var(--accent); font-weight: 600; text-align: right; }
+.tr-flow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 16px; margin: 10px 0; } .tr-flow > div { position: relative; padding: 10px 8px; border-radius: 12px; background: var(--card2); display: grid; align-content: start; gap: 3px; font-size: 13px; } .tr-flow > div:not(:nth-child(7))::after { content: "›"; position: absolute; right: -12px; top: 50%; transform: translateY(-50%); font-size: 20px; color: var(--fg2); } .tr-flow code { font: 11px ui-monospace, Consolas, monospace; color: var(--fg2); overflow-wrap: anywhere; } .tr-flow > div.on { box-shadow: inset 0 0 0 2px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 40%, transparent); } .tr-flow p { grid-column: 1 / -1; margin: 0 !important; color: var(--fg2); font-size: 13px; }
+#view-traction dl { display: grid; grid-template-columns: 190px 1fr; gap: 8px 16px; margin: 0; } #view-traction dt { font-weight: 600; } #view-traction dd { margin: 0; color: var(--fg2); } #view-traction summary { min-height: 36px; padding: 7px 0; cursor: pointer; font-weight: 600; }
+
+/* stage buttons on the Drive screen */
+.tr-jump { position: absolute; z-index: 3; left: max(12px, env(safe-area-inset-left, 0px)); top: calc(64px + env(safe-area-inset-top, 0px)); display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 12px; border-radius: 99px; background: var(--glass); border: 1px solid var(--glass-line); font-size: 12px; font-weight: 600; color: #d4d7dc; transition: opacity .25s; }
+.tr-jump button { width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255,255,255,.08); font-weight: 700; } .tr-jump button:active { background: #ff8a1f; color: #000; }
+body.kart-split .tr-jump, .kartwrap.flying ~ .tr-jump { opacity: 0; pointer-events: none; }
+
+/* present mode */
+.tr-present { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; padding: max(12px, env(safe-area-inset-top, 0px)) max(26px, env(safe-area-inset-right, 0px)) 8px max(26px, env(safe-area-inset-left, 0px)); background: var(--bg); color: var(--fg); overflow: hidden; }
+body.tr-presenting { overflow: hidden; }
+.tr-present header, .tr-present footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex: none; } .tr-present header { position: absolute; right: 26px; top: 12px; z-index: 3; color: var(--fg2); } .tr-present header .btn { min-height: 36px; padding: 0 14px; } .tr-present footer { justify-content: flex-end; margin-top: 10px; }
+.tp-body { flex: 1; min-height: 0; display: flex; flex-direction: column; } .tr-present h2 { margin: 0 170px 2px 0; font-size: clamp(22px, 5.2vh, 52px); line-height: 1.1; letter-spacing: -.02em; } .tp-line { margin: 0 0 10px; font-size: clamp(15px, 2.9vh, 27px); color: var(--fg2); }
+.tr-present .tr-view { flex: 1; height: auto; min-height: 0; } .tr-present .tr-hud { font-size: clamp(13px, 2vh, 18px); } .tr-present .tr-hud .hd { font-size: clamp(14px, 2.7vh, 25px); } .tr-present .tr-hud .surf { top: calc(clamp(14px, 2.7vh, 25px) + 18px); font-size: clamp(12px, 2vh, 18px); } .tr-present .tr-hud .ft { font-size: clamp(13px, 2.3vh, 21px); } .tr-present .tr-hud .sp b { font-size: clamp(20px, 4.4vh, 42px); }
+.tp-html { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: center; } .tp-html > div, .tp-html > dl, .tp-html > canvas { width: 100%; } .tp-mu { height: 58vh; } .tr-present .tr-eq { font-size: clamp(17px, 3.6vh, 34px); margin: 0 0 14px; } .tr-present .tr-flow { gap: 18px; } .tr-present .tr-flow > div { font-size: clamp(13px, 2.3vh, 21px); padding: 2.2vh 10px; } .tr-present .tr-flow b { font-size: clamp(14px, 2.4vh, 22px); } .tr-present .tr-flow code { font-size: clamp(11px, 1.6vh, 14px); } .tr-present .tr-flow p { font-size: clamp(13px, 2.1vh, 19px); }
+.tp-big { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; margin-top: 10px; } .tp-big > div { padding: 1.3vh 16px; border-radius: 14px; background: var(--card); } .tp-big b { display: block; font: 700 clamp(19px, 4.6vh, 44px)/1.1 "Chakra Petch", var(--font); } .tp-big span { font-size: clamp(12px, 2.1vh, 20px); color: var(--fg2); } .tp-big [data-s="ok"] b { color: var(--ok); } .tp-big [data-s="crit"] b { color: var(--crit); }
+.tp-sub { font-size: clamp(13px, 2.2vh, 21px); color: var(--fg2); } .tp-dl { display: grid; grid-template-columns: minmax(150px, 22%) 1fr; gap: 1.6vh 20px; margin: 0; font-size: clamp(14px, 2.6vh, 25px); line-height: 1.3; } .tp-dl dt { font-weight: 650; color: var(--accent); } .tp-dl dd { margin: 0; } .tp-table table { width: 100%; border-collapse: collapse; font-size: clamp(16px, 3.6vh, 34px); } .tp-table th { color: var(--fg2); font-weight: 500; font-size: .7em; } .tp-table :is(td, th) { text-align: right; padding: 1.5vh 14px; border-bottom: 1px solid var(--sep); } .tp-table :is(td, th):first-child { text-align: left; }
+.tp-dis { margin: 0; position: absolute; left: 26px; bottom: 20px; font-size: 12px; color: var(--fg2); }
+
+/* laptop: room for a larger number table */
+@media (min-width: 1100px) and (min-height: 600px) { #view-traction .tr-top { grid-template-columns: minmax(0, 1fr) 330px; } #view-traction .tr-num { font-size: 16px; padding: 8px 14px; } #view-traction .tr-num small { font-size: 12px; } .tr-cam button { height: 28px; min-width: 62px; } }
+/* phone sideways */
+@media (max-width: 1000px) { #view-traction .tr-charts { grid-template-columns: 1fr 1fr; } #view-traction .tr-freeset { grid-template-columns: 1fr 1fr; } .tr-flow { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-height: 520px) { .tr-present { padding-top: 6px; } .tr-present header { top: 6px; } .tr-present footer { margin-top: 6px; } .tr-present footer .btn { min-height: 38px; } .tp-line { margin-bottom: 6px; } .tp-big { margin-top: 6px; } .tr-present .tr-flow { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; } .tp-dis { bottom: 16px; } }
+@media (max-width: 700px) { #view-traction .tr-charts, #view-traction .tr-charts.two, #view-traction .tr-two, #view-traction .tr-top, #view-traction .tr-freeset { grid-template-columns: 1fr; } }
+/* speaker notes are hidden unless switched on (Project tab) */
+#view-traction:not(.notes) [data-note] { display: none !important; }
+#view-traction { max-width: 1340px !important; }
+#view-traction .tr-num { table-layout: fixed; } #view-traction .tr-num th:first-child { width: 32%; } #view-traction .tr-num tbody th small { display: block; }
+.tr-hud .ft { padding-top: 22px; background: linear-gradient(transparent, rgba(0,0,0,.78) 55%); }
+.tr-hud .hd { inset: 0 0 auto; padding: 7px 9px 14px; background: linear-gradient(rgba(0,0,0,.5), transparent); }
+.tr-cam button { background: rgba(0,0,0,.6); }
+@media (min-width: 1100px) and (min-height: 600px) { #view-traction .tr-num { font-size: 14.5px; } }
+#view-traction .tr-num { font-variant-numeric: tabular-nums; } #view-traction .tr-num th:first-child { width: 28%; }
+#view-traction .switch:not(:checked) { background: var(--fg3); }
+@media (max-height: 520px) and (min-width: 701px) {
+  #view-traction .tr-top { grid-template-columns: minmax(0, 1fr) 286px; } .tr-view { height: 148px; }
+  #view-traction .tr-num { height: 148px; font-size: 12px; padding: 0 8px; } #view-traction .tr-num tbody th small { display: inline; } #view-traction .tr-num tbody th { white-space: nowrap; font-size: 11.5px; } #view-traction .tr-num th:first-child { width: 33%; } #view-traction .tr-num :is(th, td) { padding: 0 0 0 4px; }
+  #view-traction .tr-view:not(.solo) .tr-cam { gap: 1px; } #view-traction .tr-view:not(.solo) .tr-cam button { height: 20px; font-size: 11px; }
+  .tr-flow code { display: none; }
+}
