@@ -1,6 +1,6 @@
 // Caches the app so it opens at the track with no internet (Bluetooth mode needs no internet).
 // Map tiles are kept as you view them (up to TILE_MAX), so a track you have opened once still shows offline.
-const CACHE = "volta-traction-v1", TILES = "crosskart-tiles-v1", TILE_MAX = 3000;
+const CACHE = "volta-traction-v2", TILES = "crosskart-tiles-v1", TILE_MAX = 3000;
 const FILES = ["./", "index.html", "manifest.json", "icon-192.png", "icon-512.png", "parco-logo.png", "parco-nose.png", "kart-line.png", "kart3d.js", "hud.js", "hud.css", "traction-sim.js", "traction.js", "traction.css", "terrain3d.js", "terrain/asphalt.jpg", "terrain/asphalt_n.jpg", "terrain/grass.jpg", "terrain/ice.jpg", "terrain/ice_n.jpg", "terrain/props.glb", "terrain/snow.jpg", "terrain/snow_n.jpg", "terrain/wet.jpg", "terrain/wet_r.jpg", "sim/f1_slow.bin", "sim/f2_slow.bin", "sim/f3_slow.bin", "sim/index.json", "sim/s1_1_fast.bin", "sim/s1_1_slow.bin", "sim/s2_0_fast.bin", "sim/s2_0_slow.bin", "sim/s2_1_fast.bin", "sim/s2_1_slow.bin", "sim/s2_2_fast.bin", "sim/s2_2_slow.bin", "sim/s3_0_fast.bin", "sim/s3_0_slow.bin", "sim/s3_1_fast.bin", "sim/s3_1_slow.bin", "sim/s3_2_fast.bin", "sim/s3_2_slow.bin", "sim/s4_0_fast.bin", "sim/s4_0_slow.bin", "sim/s4_1_fast.bin", "sim/s4_1_slow.bin", "sim/s4_2_fast.bin", "sim/s4_2_slow.bin",
   "vendor/leaflet/leaflet.js", "vendor/leaflet/leaflet.css",
   "vendor/three/three.module.min.js", "vendor/three/addons/loaders/GLTFLoader.js", "vendor/three/addons/loaders/RGBELoader.js", "vendor/three/addons/utils/BufferGeometryUtils.js",
